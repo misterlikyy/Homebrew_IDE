@@ -52,7 +52,8 @@ function createServer(options = {}) {
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" });
       return response.end(require('./landing.cjs'));
     }
-    if (request.method === 'GET' && request.url === '/health') return reply(response, 200, { ok: true, service: 'IDE-beta collaboration', protocol: 1 });
+    if (request.method === 'GET' && request.url === '/health') return reply(response, 200, { ok: true, service: 'IDE-beta collaboration', protocol: 1,
+      version: require('../package.json').version, features: { hostHardware: true, visualization: true, shortInvitations: true } });
     if (request.method === 'POST' && request.url === '/api/invitations/resolve') {
       const ip = request.socket.remoteAddress, now = Date.now(), rate = resolutions.get(ip) || { start: now, count: 0 };
       if (now - rate.start > 60000) { rate.start = now; rate.count = 0; }

@@ -20,7 +20,7 @@ class HardwareRelay {
     try {
       if (message.t === 'hardware-host') {
         if (peer.role !== 'owner') throw Error('Only the session owner can share an Arduino.');
-        if (message.enabled !== true) { if (this.host === peer.id) this.stop('The host stopped sharing its Arduino.'); return true; }
+        if (message.enabled !== true) { if (this.host === peer.id) this.stop('The host stopped sharing its Arduino.'); else this.send(peer.socket, this.summary()); return true; }
         if (this.host && this.host !== peer.id) throw Error('Another owner window is already sharing the Arduino. Stop sharing there first.');
         if (!this.host) { this.clear(); this.host = peer.id; this.state.label = 'Host Arduino · waiting for connection'; }
         this.broadcast(this.summary()); return true;
@@ -74,7 +74,8 @@ class HardwareRelay {
       this.broadcast({ t: 'hardware-events', events: message.events, host: this.host }); return true;
     } catch (error) {
       if (message.t === 'hardware-request' && ID.test(message.id)) this.send(peer.socket, { t: 'hardware-result', id: message.id, ok: false, error: error.message });
-      else this.send(peer.socket, { t: 'error', message: error.message });
+      else this.send(peer.socket, { t: 'error', message: error.message, scope: message.t });
+      if (message.t === 'hardware-host') this.send(peer.socket, this.summary());
       return true;
     }
   }

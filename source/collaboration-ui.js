@@ -46,9 +46,12 @@
       <h3 id="collabState">Connecting…</h3><p class="collab-note" id="collabDetail"></p>
       <ul id="collabPeople" aria-label="Session participants"></ul>
       <p id="collabHardwareStatus" class="collab-note"></p>
+      <button id="collabHardwareCheck">Check Arduino sharing support</button>
+      <p id="collabHardwareCheckResult" class="collab-note" role="status"></p>
+      <details id="collabHardwareHelp" class="collab-note"><summary>Enable sharing on an older server</summary><p>The app and the Linux server both need the hardware-sharing update. On the server PC, open its existing server folder in a terminal and run <code>bash server.sh update</code>. Keep that folder, its <code>.env</code>, and Docker volumes.</p><p>Missing the update command? Download the newest server ZIP from the repository’s release, extract its files into the same server folder while keeping <code>.env</code>, then run <code>bash setup-server.sh</code>. Re-running an older setup script by itself does not download new server code.</p><p>After the server rebuilds, this app reconnects automatically. Enable sharing in the session owner’s window on the PC with the Arduino.</p></details>
       <div class="collab-actions"><button data-shared-view="dash">Dashboard</button><button data-shared-view="board">Board</button><button data-shared-view="mon">Monitor</button><button data-shared-view="proj">Visualization</button></div>
       <div id="collabOwner" hidden>
-        <label><input type="checkbox" id="collabHardware"> Share my Arduino with this session’s editors — allow uploads and serial commands on this PC</label>
+        <label><input type="checkbox" id="collabHardware" aria-describedby="collabHardwareStatus"> Share my Arduino with this session’s editors — allow uploads and serial commands on this PC</label>
         <p id="collabInviteHint" class="collab-note"></p>
         <label for="collabShareServer">Server address — included when you copy a short invitation</label><input id="collabShareServer" readonly><button data-copy="collabShareServer">Copy server address</button>
         <label for="collabEditorCode">Editor invitation — can change code</label><input id="collabEditorCode" readonly aria-label="Editor invitation"><button data-copy="collabEditorCode">Copy editor invitation</button>
@@ -163,7 +166,7 @@
       onInvites: value => { keys = { ...keys, ...value }; render(); },
       onStatus: (status, message) => { statusMessage = message || ''; if (['offline', 'ended'].includes(status)) controller.hardwareOffline?.(); render(); },
       onHardware: message => controller.onHardware?.(message),
-      onError: error, onEnded: () => { backup(); const ended = statusMessage; leave(); error(ended); }
+      onError: (message, scope) => { error(message); if (scope === 'hardware-host') controller.hardwareHostError?.(message); }, onEnded: () => { backup(); const ended = statusMessage; leave(); error(ended); }
     });
     render(); session.connect();
   }

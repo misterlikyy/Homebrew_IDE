@@ -18,6 +18,8 @@ Supports **Ubuntu, Debian, Fedora and Linux Mint**.
 
 **Already using the older Mint package?** Extract the new server ZIP into your **existing server folder**, replace the packaged files, keep `.env`, and rerun `bash setup-server.sh`. Keep the same folder name and Docker volumes to retain shared projects. The old `setup-mint.sh` command still works.
 
+Newer packages can update with **`bash server.sh update`**. See the [older-server update command](../source/hosting/linux/README.md#upgrade-an-existing-mint-server) if that command is missing. The updater preserves settings and project volumes. A healthy `/health` response alone does not confirm Arduino-sharing support; the updated server reports its version and features.
+
 **Cannot find a script?** Right-click inside the extracted server folder → **Open in Terminal**. For older installations, `sudo docker compose ps` and `sudo docker compose logs --tail=50 collaboration` work from the folder containing `compose.yaml` even without the new menu.
 
 [Full setup, troubleshooting and internet hosting](../source/hosting/linux/README.md) · [Sharing guide](../docs/collaboration.md)

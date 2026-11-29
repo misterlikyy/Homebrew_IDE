@@ -72,7 +72,7 @@ class Session {
         else if (message.t === 'people') { this.people = message.people; this.options.onPeople?.(message.people); }
         else if (message.t === 'invites') { this.shortInvitations = message.shortInvitations === true; this.options.onInvites?.(message.keys); }
         else if (message.t.startsWith('hardware-')) this.options.onHardware?.(message);
-        else if (message.t === 'error') this.options.onError?.(message.message);
+        else if (message.t === 'error') this.options.onError?.(message.message, message.scope);
         else if (message.t === 'rejected') {
           this.options.beforeReject?.(); this.pending = []; this.awaiting.clear(); this.setDocument(message.state);
           this.options.onProject?.(model.snapshot(this.doc)); this.notify('connected'); this.options.onError?.(message.message + ' Your unsent version was backed up locally.');

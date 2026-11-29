@@ -45,6 +45,10 @@ If your host’s LAN IP changes, check `CONNECT.txt` against `hostname -I` or ru
 
 ## Share the host Arduino and live views
 
+**Share my Arduino is greyed out or will not enable?** Read the message beside it. A disconnected session must reconnect first. A server that has not reported hardware-sharing support needs its own update; updating the app alone does not update the server. Use **Check Arduino sharing support** in the app. On a supported server, the checkbox briefly waits for server confirmation before showing sharing as active.
+
+On the Linux server, run `bash server.sh update` in its existing folder. If that command is missing in an older package, use the [older-server update command](../source/hosting/linux/README.md#upgrade-an-existing-mint-server), or replace the ZIP files in the same folder while keeping `.env`, then rerun setup. The server rebuild briefly interrupts collaboration; the app reconnects afterward.
+
 Update both apps and the server package first. The **Arduino host is the session owner’s IDE PC**, which can be Windows or Linux. It is separate from the Linux collaboration server; they can run on the same PC or on different PCs.
 
 1. Plug the Arduino into the owner’s PC. Select its board and port there, install its upload tools/libraries if needed, and connect it.

@@ -2,7 +2,9 @@ IDE-beta — Windows and Linux
 
 Extract the ZIP and run IDE-beta.exe.
 
-Beta 15 shares visualization and adds opt-in host Arduino access. In Share project, the owner enables Share my Arduino with editors. Guest Build/Upload then runs on the owner's IDE PC using a shared-code snapshot, and progress, results, real serial readings, pin reports and uploaded-program context are relayed to guests. Viewers can watch but cannot control hardware or edit diagrams. The owner selects the physical board/port and installs tools on the host. Each PC keeps its own window layout and zoom. This requires updated apps and the updated server package.
+Beta 16 fixes the Share my Arduino control: it explains disconnected sessions and missing server support, waits for the server to confirm changes, and restores the real state after a rejected change. Check Arduino sharing support verifies the running server. Updating the app alone cannot add hardware sharing to an older server. Run bash server.sh update in the existing Linux server folder; older packages can use the update command linked in the hosting guide. The updater preserves .env and project volumes, backs up packaged files, rebuilds the server and checks readiness.
+
+With host Arduino sharing enabled, guest Build/Upload runs on the owner's IDE PC using a shared-code snapshot. Progress, results, serial readings, pin reports and uploaded-program context are relayed to guests. Viewers can watch but cannot control hardware or edit diagrams. Each PC keeps its own layout and zoom. Both apps and the server need the sharing update.
 
 Guest invitations use 27-character IDE2 codes. Copy invitation includes the server address and short code together. Full IDE1 invitations and private owner recovery codes remain available. Update server files in the same folder, keep .env, and rerun setup. On an updated server, an existing session's owner can replace guest invitations to issue short codes; this revokes the previous codes and disconnects guests.
 

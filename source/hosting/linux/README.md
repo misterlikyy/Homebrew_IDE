@@ -21,6 +21,26 @@ Updated servers support short guest invitations. The app shows 27-character `IDE
 
 ### Upgrade an existing Mint server
 
+For packages with the update command, open the existing server folder in a terminal and run:
+
+```sh
+bash server.sh update
+```
+
+The updater downloads the current server ZIP, backs up the previous packaged files, keeps `.env` and project volumes, rebuilds the container, and checks readiness. It does not change your LAN/internet mode.
+
+**Older package without that command?** Run this on the Linux server. Replace the example folder path if yours is different:
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh) "$HOME/Desktop/ide server"
+```
+
+The target folder must already contain `compose.yaml` and `.env`. This needs `curl`, `unzip`, and your existing Docker installation. Save important work locally before the container rebuild, which briefly disconnects clients. After updating, `bash server.sh status` reports the server version and hardware-sharing support; the app reconnects automatically.
+
+If **Share my Arduino** cannot be enabled, check **Check Arduino sharing support** in the app. An older server can pass `/health` while lacking the hardware-sharing feature. Re-running an old setup script alone does not download newer server code. A disconnected session also disables the control until it reconnects.
+
+### Manual server update
+
 Save important projects locally in the app. Extract the new server ZIP **into your existing server folder** and replace its packaged files, while keeping `.env`. Rerun `bash setup-server.sh` and choose your current mode. Use the same folder path/name so Docker keeps the same project volumes. This adds the server homepage, menu and status helpers. Older installations can continue serving the updated apps without an immediate server upgrade.
 
 Do not delete the Docker volumes or start in a second server folder when updating. The ZIP does not contain `.env`, so it does not replace your key. Setup keeps existing generated keys.

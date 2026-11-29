@@ -37,6 +37,6 @@ test('Real server homepage explains sharing, health stays machine-readable, and 
   assert.equal(page.status, 200); assert.match(page.headers.get('content-type'), /text\/html/);
   assert.match(html, /Server is running/); assert.match(html, /localhost address/); assert.match(html, /\/health/);
   assert.ok(!html.includes('private-test-key')); assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-  assert.deepEqual(await checkServer(address + '/health'), { ok: true, address, kind: 'computer' });
+  assert.deepEqual(await checkServer(address + '/health'), { ok: true, address, kind: 'computer', version: require('../package.json').version, features: { hostHardware: true, visualization: true, shortInvitations: true } });
   assert.equal((await fetch(address + '/not-a-page')).status, 404);
 });

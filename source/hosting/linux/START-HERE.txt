@@ -18,6 +18,9 @@ CONNECT.txt (created by setup) contains your addresses and an absolute status co
 From any other folder, type bash, a space, drag server.sh into the terminal, then press Enter.
 
 ALREADY HAVE AN OLDER SERVER?
+With the current helpers, run: bash server.sh update
+It downloads the current server package and rebuilds it in the same folder.
+If the command is missing, see README.md for the older-server update command.
 Save your project in the app. Extract the new ZIP into the SAME server folder,
 replace the packaged files, and keep .env. Run bash setup-server.sh again.
 Do not create a second server folder or delete the Docker volumes.

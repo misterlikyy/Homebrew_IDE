@@ -9,8 +9,8 @@ compose_start() {
 }
 action=${1:-}
 if [ -z "$action" ]; then
-  printf 'IDE-beta server\n1) Check server and show connection addresses\n2) Start\n3) Restart\n4) Stop (keep projects)\n5) Show private creation key\n6) Set up or update\n'
-  read -r -p 'Choose 1–6 [1]: ' action
+  printf 'IDE-beta server\n1) Check server and show connection addresses\n2) Start\n3) Restart\n4) Stop (keep projects)\n5) Show private creation key\n6) Set up / change configuration\n7) Download and install the current server update\n'
+  read -r -p 'Choose 1–7 [1]: ' action
   action=${action:-1}
 fi
 case "$action" in
@@ -23,6 +23,7 @@ case "$action" in
     echo 'Private creation key — enter it only in the host app. Guests use invitations:'
     sed -n 's/^COLLAB_CREATE_KEY=//p' .env ;;
   6|setup) exec bash ./setup-server.sh ;;
-  --help|help) echo 'Run bash server.sh for a menu, or use: status | start | restart | stop | key | setup.' ;;
+  7|update) exec bash ./update-server.sh "$PWD" ;;
+  --help|help) echo 'Run bash server.sh for a menu, or use: status | start | restart | stop | key | setup | update.' ;;
   *) echo 'Unknown command. Run bash server.sh --help.' >&2; exit 1 ;;
 esac

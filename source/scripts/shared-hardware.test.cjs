@@ -41,6 +41,14 @@ test('Real session routes jobs only to an opted-in owner, sends snapshots, and r
   assert.equal((await result(editor, request(editor))).ok, false);
   viewer.send({ t: 'hardware-host', enabled: true }); await until(() => viewer.errors.length); assert.match(viewer.errors[0], /owner/);
   owner.send({ t: 'hardware-host', enabled: true }); await until(() => editor.events.some(e => e.t === 'hardware-state' && e.enabled));
+  const otherOwner = await connect('owner');
+  otherOwner.send({ t: 'hardware-host', enabled: true }); await until(() => otherOwner.errors.length);
+  assert.match(otherOwner.errors[0], /Another owner window/);
+  const marker = otherOwner.events.length;
+  otherOwner.send({ t: 'hardware-host', enabled: false });
+  await until(() => otherOwner.events.slice(marker).some(event => event.t === 'hardware-state'));
+  assert.equal(otherOwner.events.at(-1).host, owner.id, 'A different owner must not disable the active host');
+  otherOwner.close();
   owner.send({ t: 'hardware-events', events: [{ kind: 'state', connected: true, busy: false, label: 'Uno COM5', board: { name: 'Arduino Uno', fqbn: 'arduino:avr:uno' } }, { kind: 'program', files: project().files, label: 'Uploaded sketch' }, { kind: 'line', text: 'DISPLAY:real host LCD' }] });
   await until(() => viewer.events.some(e => e.t === 'hardware-events'));
   const late = await connect('viewer'); await until(() => late.events.some(e => e.t === 'hardware-snapshot'));

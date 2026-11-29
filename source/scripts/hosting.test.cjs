@@ -44,6 +44,7 @@ function serverHarness(t) {
   executable('ip', 'if [ "$1" = -4 ]; then echo "1.1.1.1 via 10.20.30.1 dev eth0 src 10.20.30.40"; else echo "2: eth0 inet 10.20.30.40/24 scope global eth0"; fi');
   executable('hostname', 'echo "10.20.30.40 172.17.0.1"');
   executable('docker', `
+    if [ -n "\u0024{IDE_FAKE_DOCKER_LOG:-}" ]; then printf '%s\\n' "$*" >> "$IDE_FAKE_DOCKER_LOG"; fi
     case "$*" in
       '--version') echo 'Docker version 27' ;;
       'compose version --short') echo '2.35.0' ;;
@@ -57,9 +58,9 @@ function serverHarness(t) {
   const release = path.join(directory, 'os-release'); fs.writeFileSync(release, 'ID=linuxmint\nPRETTY_NAME="Mint test"\n');
   const unix = value => value.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, drive) => '/' + drive.toLowerCase());
   const run = (name, action, env = {}, input) => execFileSync(bash,
-    ['-c', 'export PATH="$1:$PATH"; exec bash "$2" "$3"', '_', unix(bin), unix(path.join(hosting, name)), action],
+    ['-c', 'export PATH="$1:$PATH"; server_script="$2"; shift 2; exec bash "$server_script" "$@"', '_', unix(bin), unix(path.join(hosting, name)), ...(Array.isArray(action) ? action : [action])],
     { cwd: directory, input, encoding: 'utf8', env: { ...process.env, IDE_OS_RELEASE_FILE: unix(release), ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
-  return { directory, hosting, key, original, run };
+  return { directory, hosting, key, original, run, unix };
 }
 
 test('Server menu checks from another folder with spaces, prints usable LAN addresses and keeps secrets private', t => {
@@ -89,4 +90,30 @@ test('Updating a server retains its key and writes public connection instruction
   const info = fs.readFileSync(path.join(f.hosting, 'CONNECT.txt'), 'utf8');
   assert.match(info, /Address for all PCs/); assert.match(info, /10\.20\.30\.40/); assert.ok(!info.includes(f.key));
   assert.ok(output.includes(f.key), 'Setup must display the private key to its operator');
+});
+
+async function updateArchive(f, extra = []) {
+  const zip = require('archiver')('zip'), file = path.join(f.directory, 'server.zip'), stream = fs.createWriteStream(file);
+  const closed = new Promise((resolve, reject) => { stream.on('close', resolve); stream.on('error', reject); zip.on('error', reject); });
+  zip.pipe(stream);
+  for (const name of fs.readdirSync(f.hosting).filter(name => !name.startsWith('.') && fs.statSync(path.join(f.hosting, name)).isFile())) zip.file(path.join(f.hosting, name), { name });
+  zip.append('{"version":"test"}', { name: 'package.json' }); zip.append('// Updated runtime', { name: 'collaboration/server.cjs' });
+  for (const entry of extra) zip.append(entry.content, { name: entry.name });
+  await zip.finalize(); await closed; return file;
+}
+test('Server updater replaces packaged files in a spaced path, preserves settings and never removes volumes', async t => {
+  const f = serverHarness(t), archive = await updateArchive(f);
+  fs.writeFileSync(path.join(f.hosting, 'README.md'), 'Previous guide');
+  const log = path.join(f.directory, 'docker.log');
+  const output = f.run('update-server.sh', ['--archive', f.unix(archive), f.unix(f.hosting)], { IDE_FAKE_DOCKER_LOG: f.unix(log) });
+  assert.match(output, /Server update finished/); assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
+  assert.ok(!output.includes(f.key));
+  const calls = fs.readFileSync(log, 'utf8'); assert.match(calls, /up -d --build/); assert.doesNotMatch(calls, /down|volume rm/);
+  const backups = fs.readdirSync(path.join(f.hosting, '.ide-beta-backups'));
+  assert.equal(fs.readFileSync(path.join(f.hosting, '.ide-beta-backups', backups[0], 'README.md'), 'utf8'), 'Previous guide');
+});
+test('Server updater rejects archives that could overwrite the creation key', async t => {
+  const f = serverHarness(t), archive = await updateArchive(f, [{ name: '.env', content: 'wrong key' }]);
+  assert.throws(() => f.run('update-server.sh', ['--archive', f.unix(archive), f.unix(f.hosting)]), error => { assert.match(error.stderr.toString(), /Unsafe archive path/); return true; });
+  assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
 });

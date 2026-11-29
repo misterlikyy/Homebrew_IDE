@@ -8,6 +8,7 @@ function addressKind(value) {
 
 async function checkServer(value, request = fetch, timeout = 6000) {
   const address = serverUrl(value);
+  let details = {};
   let response;
   try { response = await request(address + '/health', { redirect: 'error', signal: AbortSignal.timeout(timeout) }); }
   catch {
@@ -20,8 +21,10 @@ async function checkServer(value, request = fetch, timeout = 6000) {
     const text = await response.text(); if (text.length > 20000) throw Error();
     const result = JSON.parse(text);
     if (result.ok !== true || result.service !== 'IDE-beta collaboration' || result.protocol !== 1) throw Error();
+    if (typeof result.version === 'string' && result.version.length < 80) details.version = result.version;
+    if (result.features && typeof result.features === 'object') details.features = { hostHardware: result.features.hostHardware === true, visualization: result.features.visualization === true, shortInvitations: result.features.shortInvitations === true };
   } catch { throw Error('This address did not return a compatible IDE-beta server health response. Check ' + address + '/health and the server logs.'); }
-  return { ok: true, address, kind: addressKind(address) };
+  return { ok: true, address, kind: addressKind(address), ...details };
 }
 async function resolveInvitation(value, code, request = fetch) {
   const address = serverUrl(value);

@@ -19,8 +19,23 @@ module.exports = async function (host, editor, viewer, ipcMain) {
   `);
   replace('cli:upload', (event, files) => { owned(event); uploads.push(files); return new Promise(resolve => { finishUpload = resolve; }); });
   replace('cli:compile', event => { owned(event); return { ok: true }; });
-  await host.webContents.executeJavaScript("ideCollaboration.shareHardware(true)");
+  await host.webContents.executeJavaScript(`
+    ideCollaboration.session.sharedHardware = false; ideCollaboration.hardwareReady();
+    if ($('#collabHardware').disabled) throw Error('An unsupported server silently greyed out sharing');
+    $('#collabHardware').click();
+    if ($('#collabHardware').checked || !$('#collabError').textContent.includes('Linux server needs') || !$('#collabHardwareHelp').open) throw Error('Old-server sharing did not explain the required update');
+    ideCollaboration.session.ready = false; ideCollaboration.hardwareReady();
+    if (!$('#collabHardware').disabled || !$('#collabHardwareStatus').textContent.includes('disconnected')) throw Error('Offline session did not explain why sharing is disabled');
+    ideCollaboration.session.ready = true; ideCollaboration.hardwareReady();
+    $('#collabHardwareCheck').click();
+  `);
+  await until(host, "ideCollaboration.session.ready && ideCollaboration.session.sharedHardware && !$('#collabHardwareCheck').disabled");
+  await host.webContents.executeJavaScript(`
+    $('#collabHardware').click();
+    if (!$('#collabHardware').checked || !$('#collabHardware').disabled) throw Error('Checkbox did not wait for server confirmation');
+  `);
   await until(editor, 'ideCollaboration.hardwareRemote');
+  await until(host, "$('#collabHardware').checked && !$('#collabHardware').disabled");
   await editor.webContents.executeJavaScript("$('#code').value += '\\n// requested snapshot'; onEdit(); window.remoteUploadDone = uploadMyCode(); void 0;");
   for (let i = 0; i < 200 && !uploads.length; i++) await wait(30);
   if (uploads.length !== 1) throw Error('Remote upload did not execute exactly once on the host');
@@ -63,7 +78,8 @@ module.exports = async function (host, editor, viewer, ipcMain) {
   if (failed.ok) throw Error('A failed host upload was reported as successful');
   await until(editor, "$('#cliOut').textContent.includes('Host compilation error (test)') && !ideCollaboration.hardwareConnected");
   if (!(await editor.webContents.executeJavaScript("$('#liveState').textContent.includes('last received data')"))) throw Error('Host disconnect did not mark Dashboard data as stale');
-  await host.webContents.executeJavaScript('ideCollaboration.shareHardware(false)'); await until(editor, '!ideCollaboration.hardwareState.enabled');
+  await host.webContents.executeJavaScript("$('#collabHardware').click()"); await until(editor, '!ideCollaboration.hardwareState.enabled');
+  await until(host, "!$('#collabHardware').checked && !$('#collabHardware').disabled");
   if ((await editor.webContents.executeJavaScript('uploadMyCode()')).ok) throw Error('Upload was accepted after host sharing stopped');
   await host.webContents.executeJavaScript('disconnect()');
   for (const child of [visual, viewOnly, dash]) child.destroy();

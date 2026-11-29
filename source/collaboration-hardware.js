@@ -3,6 +3,7 @@
   if (VIEW || !window.ideCollaboration) return;
   const api = window.ideCollaboration;
   let state = { enabled: false, host: null, connected: false }, wanted = false, applying = false, timer = null, queue = [];
+  let toggle = null, toggleTimer = null;
   const waiting = new Map(), executed = new Set();
   const session = () => api.session;
   Object.defineProperties(api, {
@@ -24,11 +25,24 @@
     if (!timer) timer = setTimeout(flush, 60);
   }
   function localState() { return { kind: 'state', connected, busy, label: $('#status').textContent.slice(0, 200), board: { ...currentBoard } }; }
+  function clearToggle() { clearTimeout(toggleTimer); toggleTimer = null; toggle = null; }
   function render() {
+    const current = session(), anotherHost = state.enabled && state.host !== current?.id;
+    let reason;
+    if (!current?.ready) reason = 'Session is disconnected. Reconnecting to the server… Arduino sharing is available after the session reconnects.';
+    else if (toggle !== null) reason = toggle ? 'Starting Arduino sharing · waiting for the server to confirm…' : 'Stopping Arduino sharing · waiting for the server to confirm…';
+    else if (!current.sharedHardware) reason = 'This session’s server has not reported Arduino-sharing support. Update the Linux server package, then reconnect. Updating only the app does not update the server.';
+    else if (anotherHost && current.role === 'owner') reason = 'Another owner window is hosting the Arduino. Stop sharing there before switching the host. You can still use its shared board.';
+    else reason = state.enabled ? 'Host Arduino: ' + (state.label || 'waiting') + (state.pending ? ' · ' + state.pending.action + ' requested by ' + state.pending.name : '') : 'Arduino is not shared. The owner can enable Share my Arduino.';
     const checkbox = $('#collabHardware');
-    if (checkbox) { checkbox.checked = api.hardwareHost; checkbox.disabled = !session()?.ready || !session()?.sharedHardware; }
+    if (checkbox) {
+      checkbox.checked = toggle === null ? api.hardwareHost : toggle;
+      checkbox.disabled = !current?.ready || current.role !== 'owner' || toggle !== null || anotherHost;
+      checkbox.title = reason;
+    }
     const status = $('#collabHardwareStatus');
-    if (status) status.textContent = !session()?.sharedHardware ? 'Update the collaboration server to share the host Arduino and visualization.' : state.enabled ? 'Host Arduino: ' + (state.label || 'waiting') + (state.pending ? ' · ' + state.pending.action + ' requested by ' + state.pending.name : '') : 'Arduino is not shared. The owner can enable Share my Arduino.';
+    if (status) status.textContent = reason;
+    $('#collabHardwareHelp').hidden = !!current?.sharedHardware;
     if (!api.shouldRouteHardware) { $('#connect').disabled = $('#sendBtn').disabled = $('#connectMan').disabled = $('#sbBoard').disabled = false; return; }
     const label = state.enabled ? 'Host: ' + (state.label || 'Arduino') : 'Host Arduino is not shared';
     $('#status').textContent = label; $('#dot').classList.toggle('on', !!state.connected && state.enabled);
@@ -63,12 +77,19 @@
   api.hardwareProgram = (files, label) => emit({ kind: 'program', files, label: String(label).slice(0, 200) });
   api.shareHardware = enabled => {
     if (!session()?.ready || session().role !== 'owner') throw Error('Only a connected session owner can share an Arduino.');
-    if (!session().sharedHardware) throw Error('Update the collaboration server before sharing hardware.');
-    wanted = !!enabled; session().send({ t: 'hardware-host', enabled: wanted });
-    if (!wanted) { queue = []; clearTimeout(timer); timer = null; state = { ...state, enabled: false }; render(); }
+    if (!session().sharedHardware) { $('#collabHardwareHelp').open = true; throw Error('The Linux server needs the Arduino-sharing update. Open the server update steps above, then use Check Arduino sharing support.'); }
+    if (toggle !== null) return;
+    if (state.enabled && state.host !== session().id) { if (enabled) throw Error('Another owner window is already hosting the Arduino. Stop sharing there first.'); return; }
+    wanted = !!enabled; toggle = wanted;
+    toggleTimer = setTimeout(() => { clearToggle(); wanted = api.hardwareHost; $('#collabError').textContent = 'The server did not confirm the sharing change. Check the server connection and try again.'; render(); }, 6000);
+    session().send({ t: 'hardware-host', enabled: wanted });
+    if (!wanted) { queue = []; clearTimeout(timer); timer = null; }
+    render();
   };
+  api.hardwareHostError = () => { clearToggle(); wanted = api.hardwareHost; render(); };
   api.hardwareReady = () => { if (wanted && session()?.role === 'owner' && session().sharedHardware) session().send({ t: 'hardware-host', enabled: true }); render(); };
   api.hardwareOffline = () => {
+    clearToggle();
     state = { ...state, enabled: false, connected: false, pending: null, busy: false, label: 'Host connection lost' };
     for (const item of waiting.values()) { clearTimeout(item.timer); item.resolve({ ok: false, error: 'Connection lost. The request will not be replayed automatically; the host may already be finishing it.' }); }
     waiting.clear(); queue = []; clearTimeout(timer); timer = null; render();
@@ -131,6 +152,7 @@
       if (message.t === 'hardware-state') {
         const becameHost = !api.hardwareHost && message.enabled && message.host === session()?.id;
         state = message;
+        if (toggle !== null && (toggle ? message.enabled && message.host === session()?.id : message.host !== session()?.id)) clearToggle();
         if (becameHost) {
           applying = false; emit(localState()); emit({ kind: 'program', files: boardFiles || null, label: boardLabel || '' });
           emit({ kind: 'history', lines: demoTimer ? [] : lineHistory.slice(-100).map(line => line.slice(0, 4096)), pins: demoTimer ? '' : lastPins, ageMs: !demoTimer && lastRxAt ? Date.now() - lastRxAt : null }); flush(); applying = true;
@@ -151,4 +173,22 @@
     } finally { applying = false; }
   };
   $('#collabHardware').onchange = event => { try { api.shareHardware(event.target.checked); } catch (error) { $('#collabError').textContent = error.message; render(); } };
+  $('#collabHardwareCheck').onclick = async () => {
+    const current = session(), button = $('#collabHardwareCheck'), feedback = $('#collabHardwareCheckResult');
+    if (!current) return;
+    button.disabled = true; feedback.textContent = 'Checking ' + current.server + '…';
+    try {
+      const result = await window.uno.checkServer(current.server); if (session() !== current) return;
+      if (!result.ok) throw Error(result.error);
+      if (current.sharedHardware) feedback.textContent = 'Arduino-sharing support confirmed for this session.' + (result.version ? ' Server ' + result.version + '.' : '');
+      else if (result.features?.hostHardware) {
+        feedback.textContent = 'The updated server supports Arduino sharing. Reconnecting this session to refresh its capabilities…';
+        current.socket?.close();
+      } else {
+        feedback.textContent = 'The server is reachable, but this session has not reported Arduino-sharing support. Update the server files and rebuild its container using the steps below.';
+        $('#collabHardwareHelp').open = true;
+      }
+    } catch (error) { feedback.textContent = error.message; }
+    finally { button.disabled = false; render(); }
+  };
 })();
