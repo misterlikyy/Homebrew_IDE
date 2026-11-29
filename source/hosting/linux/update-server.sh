@@ -37,7 +37,7 @@ while IFS= read -r entry; do
     collaboration/) ;;
     collaboration/*.cjs) if [[ "${entry#collaboration/}" = */* ]]; then echo 'Unexpected nested server path.' >&2; exit 1; fi ;;
     */*) echo "Unexpected archive folder: $entry" >&2; exit 1 ;;
-    package.json|package-lock.json|LICENSE|README.md|START-HERE.txt|Dockerfile|compose.yaml|Caddyfile|*.sh) ;;
+    .dockerignore|package.json|package-lock.json|LICENSE|README.md|START-HERE.txt|Dockerfile|compose.yaml|Caddyfile|*.sh) ;;
     *) echo "Unexpected server archive file: $entry" >&2; exit 1 ;;
   esac
   if [ -L "$target/$entry" ] || [ -L "$target/collaboration" ]; then echo 'Refusing to replace a symbolic link in the server folder.' >&2; exit 1; fi

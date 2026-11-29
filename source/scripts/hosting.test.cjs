@@ -96,17 +96,18 @@ async function updateArchive(f, extra = []) {
   const zip = require('archiver')('zip'), file = path.join(f.directory, 'server.zip'), stream = fs.createWriteStream(file);
   const closed = new Promise((resolve, reject) => { stream.on('close', resolve); stream.on('error', reject); zip.on('error', reject); });
   zip.pipe(stream);
-  for (const name of fs.readdirSync(f.hosting).filter(name => !name.startsWith('.') && fs.statSync(path.join(f.hosting, name)).isFile())) zip.file(path.join(f.hosting, name), { name });
+  for (const name of fs.readdirSync(f.hosting).filter(name => name !== '.env' && fs.statSync(path.join(f.hosting, name)).isFile())) zip.file(path.join(f.hosting, name), { name });
   zip.append('{"version":"test"}', { name: 'package.json' }); zip.append('// Updated runtime', { name: 'collaboration/server.cjs' });
   for (const entry of extra) zip.append(entry.content, { name: entry.name });
   await zip.finalize(); await closed; return file;
 }
 test('Server updater replaces packaged files in a spaced path, preserves settings and never removes volumes', async t => {
-  const f = serverHarness(t), archive = await updateArchive(f);
+  const f = serverHarness(t), archive = process.env.IDE_TEST_SERVER_ARCHIVE ? path.resolve(process.env.IDE_TEST_SERVER_ARCHIVE) : await updateArchive(f);
   fs.writeFileSync(path.join(f.hosting, 'README.md'), 'Previous guide');
   const log = path.join(f.directory, 'docker.log');
   const output = f.run('update-server.sh', ['--archive', f.unix(archive), f.unix(f.hosting)], { IDE_FAKE_DOCKER_LOG: f.unix(log) });
   assert.match(output, /Server update finished/); assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
+  assert.equal(fs.readFileSync(path.join(f.hosting, '.dockerignore'), 'utf8'), fs.readFileSync(path.join(root, 'hosting/linux/.dockerignore'), 'utf8'));
   assert.ok(!output.includes(f.key));
   const calls = fs.readFileSync(log, 'utf8'); assert.match(calls, /up -d --build/); assert.doesNotMatch(calls, /down|volume rm/);
   const backups = fs.readdirSync(path.join(f.hosting, '.ide-beta-backups'));
