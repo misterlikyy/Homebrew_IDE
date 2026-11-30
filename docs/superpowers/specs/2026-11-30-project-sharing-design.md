@@ -134,5 +134,5 @@ status announcements. Retain existing element identifiers where this avoids
 breaking hardware integration and tests. Any necessary changes to those seams
 must be covered by their callers and smoke checks.
 
-Implementation awaits approval of this design, as required by the requested
-Superpowers workflow.
+The user authorized implementation and explicitly waived further design approvals
+on 30 November 2026.

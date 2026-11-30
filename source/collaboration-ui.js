@@ -83,6 +83,8 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
   document.body.appendChild(dialog);
   const overlay = document.createElement('div'); overlay.id = 'collabCursors'; overlay.setAttribute('aria-hidden', 'true'); $('.codewrap').appendChild(overlay);
   let session = null, applying = false, keys = {}, people = [], statusMessage = '', presenceTimer, changing = false, firstApply = false, joining = false;
+  let initialAttempt = null, pendingOwner = null, copyVersion = 0;
+  const workspaceStamp = () => JSON.stringify({ id: project.id, name: project.name, files: filesPayload(), circuit: project.circuit });
   const palette = ['#df547b', '#00a893', '#9873e6', '#d78422', '#348ee4', '#a967a2'];
   const color = id => palette[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length];
   const error = message => { $('#collabError').textContent = message || ''; if (message && dialog.open) $('#collabError').scrollIntoView({ block: 'nearest' }); };
@@ -152,6 +154,16 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
   }
   function apply(value, selection) {
     if (!session) return;
+    if (firstApply && initialAttempt && workspaceStamp() !== initialAttempt.stamp) {
+      if (!initialAttempt.aborted) {
+        const attempt = initialAttempt, current = session; attempt.aborted = true;
+        queueMicrotask(() => {
+          if (session !== current) return;
+          leave(); deferOpening(attempt.invite, attempt.ownerKeys);
+        });
+      }
+      return;
+    }
     applying = true;
     try {
       if (firstApply) {
@@ -178,16 +190,23 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
       if (currentView === 'proj') { projRender(); projPanes(); }
     } finally { applying = false; render(); }
   }
-  function start(invite, ownerKeys = {}, isJoin = false) {
+  function deferOpening(invite, ownerKeys = {}) {
+    pendingOwner = ownerKeys.owner ? { invite, keys: ownerKeys } : null;
+    showSetupTab(false); previewCode = '';
+    $('#collabInvite').value = IDECollab.invitation(invite.server, invite.room, invite.token); previewInvitation();
+    error('Your workspace changed while connecting. Your newer work stays open. The created or requested session invitation is ready under Join a project; join when you want to switch.');
+  }
+  function start(invite, ownerKeys = {}, isJoin = false, stamp = workspaceStamp()) {
     firstApply = true; joining = isJoin;
+    initialAttempt = { stamp, invite, ownerKeys, aborted: false };
     keys = ownerKeys; people = []; error(''); statusMessage = ''; $('#collabCheckStatus').textContent = '';
     session = new IDECollab.Session({ ...invite, name: $('#collabName').value,
       beforeRemote: cursor, onProject: apply, beforeReject: backup,
-      onReady: () => { if (isJoin && session.role === 'owner') keys.owner = invite.token; try { localStorage.setItem('ide.collab-server', session.server); } catch {} render(); if (!session.sharedHardware) { $('#collabDiagnostics').open = true; $('#collabHardwareHelp').open = true; } controller.hardwareReady?.(); }, onPeople: value => { people = value; render(); },
+      onReady: () => { if (!session || initialAttempt?.aborted) return; if (isJoin) { if (session.role === 'owner') keys.owner = invite.token; $('#collabInvite').value = ''; previewCode = ''; previewInvitation(); } try { localStorage.setItem('ide.collab-server', session.server); } catch {} render(); if (!session.sharedHardware) { $('#collabDiagnostics').open = true; $('#collabHardwareHelp').open = true; } controller.hardwareReady?.(); }, onPeople: value => { people = value; render(); },
       onInvites: value => { keys = { ...keys, ...value }; render(); },
       onStatus: (status, message) => { statusMessage = message || ''; if (['offline', 'ended'].includes(status)) controller.hardwareOffline?.(); render(); },
       onHardware: message => controller.onHardware?.(message),
-      onError: (message, scope) => { error(message); if (scope === 'hardware-host') controller.hardwareHostError?.(message); }, onEnded: () => { backup(); const ended = statusMessage; leave(); error(ended); }
+      onError: (message, scope) => { error(message); if (scope === 'hardware-host') controller.hardwareHostError?.(message); }, onEnded: () => { backup(); const ended = statusMessage; leave(isJoin && firstApply); error(ended); }
     });
     render(); session.connect();
   }
@@ -195,10 +214,11 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
     try { localStorage.setItem('ide.previous-workspace.' + WS, JSON.stringify(project)); } catch { throw Error('Could not back up the current workspace. Save it to disk before joining.'); }
     backup();
   }
-  function leave() {
+  function leave(keepInvitation = false) {
     controller.hardwareLeave?.();
     backup(); session?.close(); session = null; keys = {}; people = []; clearTimeout(presenceTimer); render(); saveProject(); broadcastProject(true);
-    $('#collabKey').value = ''; $('#collabInvite').value = ''; for (const id of ['collabOwnerCode', 'collabEditorCode', 'collabViewerCode', 'collabFullEditor', 'collabFullViewer']) $('#' + id).value = '';
+    initialAttempt = null; pendingOwner = null; copyVersion++;
+    $('#collabKey').value = ''; if (!keepInvitation) { $('#collabInvite').value = ''; previewCode = ''; } for (const id of ['collabOwnerCode', 'collabEditorCode', 'collabViewerCode', 'collabFullEditor', 'collabFullViewer']) $('#' + id).value = '';
     checkedConnection = ''; hostStep(false); previewInvitation(); $('#collabCopyStatus').textContent = '';
   }
   let working = false, previewCode = '', checkedConnection = '';
@@ -207,13 +227,13 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
     $('#collabProjectSummary').textContent = '“' + project.name + '” · ' + project.files.length + ' file(s) · ' + checkedConnection;
     if (dialog.open) (ready ? $('#collabKey') : $('#collabServer')).focus();
   }
-  function invalidateConnection() { checkedConnection = ''; hostStep(false); $('#collabCheckStatus').textContent = ''; addressHint(); }
-  for (const [id, host] of [['collabCreateTab', true], ['collabJoinTab', false]]) $('#' + id).onclick = () => {
-    if (working) return;
+  function invalidateConnection() { checkedConnection = ''; $('#collabKey').value = ''; hostStep(false); $('#collabCheckStatus').textContent = ''; addressHint(); }
+  function showSetupTab(host) {
     $('#collabCreateSection').hidden = !host; $('#collabJoinSection').hidden = host;
     $('#collabCreateTab').setAttribute('aria-pressed', String(host)); $('#collabJoinTab').setAttribute('aria-pressed', String(!host));
     error(''); $('#collabCheckStatus').textContent = '';
-  };
+  }
+  for (const [id, host] of [['collabCreateTab', true], ['collabJoinTab', false]]) $('#' + id).onclick = () => { if (!working) showSetupTab(host); };
   function addressHint() {
     const mode = $('#collabMode').value;
     $('#collabServer').placeholder = mode === 'computer' ? 'http://127.0.0.1:1234' : mode === 'internet' ? 'https://collab.example.com' : 'http://192.168.1.50:1234';
@@ -238,9 +258,9 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
       const code = $('#collabInvite').value.trim(), invite = IDECollab.parseInvitation(code);
       if (code !== previewCode) { previewCode = code; $('#collabJoinServer').value = invite.server || localStorage.getItem('ide.collab-server') || ''; $('#collabSamePC').checked = false; }
       $('#collabJoinDetails').hidden = false; joinHint();
-      $('#collabInvitationPreview').textContent = invite.server ? 'Invitation includes server: ' + invite.server : $('#collabJoinServer').value ? 'Using your last server: ' + $('#collabJoinServer').value + '. Check connection options if your host uses a different server.' : 'Code recognized. Enter the server address from your host in connection options below.';
+      $('#collabInvitationPreview').textContent = $('#collabJoinServer').value ? 'Server to use: ' + $('#collabJoinServer').value + (invite.server ? '' : '. Check this remembered or entered address against the one from your host.') : 'Code recognized. Enter the server address from your host in connection options below.';
       return invite;
-    } catch { $('#collabJoinDetails').hidden = true; $('#collabInvitationPreview').textContent = 'Paste the complete invitation from your host. It normally includes an address and a code.'; return null; }
+    } catch { if (!$('#collabInvite').value.trim()) { previewCode = ''; $('#collabJoinServer').value = ''; $('#collabSamePC').checked = false; } $('#collabJoinDetails').hidden = true; $('#collabInvitationPreview').textContent = 'Paste the complete invitation from your host. It normally includes an address and a code.'; return null; }
   }
   function joiningInvitation() {
     const invite = previewInvitation(); if (!invite) throw Error('Paste a complete short invitation or an older IDE1 invitation from the host.');
@@ -272,8 +292,8 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
     finally { working = false; for (const id of controls) $('#' + id).disabled = false; $('#collabName').disabled = !!session; dialog.removeAttribute('aria-busy'); }
   }
   $('#collabMode').onchange = invalidateConnection; $('#collabServer').oninput = invalidateConnection;
-  $('#collabInvite').oninput = () => { error(''); $('#collabCheckStatus').textContent = ''; previewInvitation(); }; $('#collabJoinServer').oninput = joinHint;
-  $('#collabBack').onclick = () => { if (!working) { hostStep(false); error(''); } };
+  $('#collabInvite').oninput = () => { error(''); $('#collabCheckStatus').textContent = ''; previewInvitation(); }; $('#collabJoinServer').oninput = previewInvitation;
+  $('#collabBack').onclick = () => { if (!working) { $('#collabKey').value = ''; hostStep(false); error(''); } };
   $('#collabCheck').onclick = () => action(async () => {
     const address = creationAddress(), mode = $('#collabMode').value;
     const checked = await checkConnection(address);
@@ -286,13 +306,16 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
     const address = creationAddress();
     if (checkedConnection !== address) { await checkConnection(address); checkedConnection = address; hostStep(true); }
     if (!$('#collabKey').value.trim()) throw Error('Paste the private creation key from server setup. Guests use Join a project with an invitation.');
-    rememberDraft(); localStorage.setItem('ide.collab-server', address);
+    const stamp = workspaceStamp(); rememberDraft(); localStorage.setItem('ide.collab-server', address);
     $('#collabCheckStatus').textContent = 'Creating your session… You can close this panel; creation continues in this app window.';
     let result;
     try { result = await window.uno.createSession(address, { name: project.name, files: filesPayload(), circuit: project.circuit || { parts: [] } }, $('#collabKey').value); }
     finally { $('#collabKey').value = ''; $('#collabCheckStatus').textContent = ''; }
     if (!result.ok) throw Error('Session creation was not confirmed. ' + result.error + ' Retry when you are ready; no automatic retry was sent.');
-    $('#collabCopyStatus').textContent = ''; start({ server: address, room: result.room, token: result.keys.owner }, result.keys);
+    $('#collabCopyStatus').textContent = '';
+    const invite = { server: address, room: result.room, token: result.keys.owner };
+    if (workspaceStamp() !== stamp) { deferOpening(invite, result.keys); return; }
+    start(invite, result.keys, false, stamp);
   });
   $('#collabJoin').onclick = () => action(async () => {
     let invite = joiningInvitation(); await checkConnection(invite.server);
@@ -302,7 +325,8 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
       invite = { server: result.server, room: result.room, token: result.token };
     }
     if (!(await askConfirm('Join this shared project on ' + invite.server + '? Your current workspace will be backed up, then the session code will open here.', 'Join session'))) return;
-    rememberDraft(); await disconnect(); start(invite, {}, true); $('#collabInvite').value = '';
+    const ownerKeys = pendingOwner?.invite.room === invite.room && pendingOwner.invite.token === invite.token ? pendingOwner.keys : {};
+    const stamp = workspaceStamp(); rememberDraft(); await disconnect(); start(invite, ownerKeys, true, stamp); pendingOwner = null;
   });
   $('#collabRecover').onclick = () => {
     try { const draft = JSON.parse(localStorage.getItem('ide.collab-recovery.' + WS)); if (!draft) throw Error('No recovered draft is available.'); replaceWorkspace(draft, draft.projectPath); dialog.close(); }
@@ -312,6 +336,7 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
   $('#collabRotate').onclick = async () => { if (await askConfirm('Replace both guest invitations? Current editors and viewers will be disconnected and need the new codes.', 'Replace invitations')) session?.send({ t: 'rotate' }); };
   $('#collabEnd').onclick = async () => { if (await askConfirm('End this session for everyone and delete its server copy? Each participant keeps their local draft.', 'End session')) session?.send({ t: 'end' }); };
   async function copyInvitation(target, primary = false) {
+    const role = $('#collabInviteRole').value, version = ++copyVersion, current = session;
     const field = $('#' + target);
     if (!field.value || !session) { error('No invitation is available. The owner can replace guest invitations under Manage this session.'); return; }
     const value = field.value.startsWith('IDE2.') ? session.server + '\n' + field.value : field.value;
@@ -319,13 +344,13 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
       if (window.uno?.copyText) { const result = await window.uno.copyText(value); if (!result.ok) throw Error(result.error); }
       else await navigator.clipboard.writeText(value);
       flash('Copied');
-      if (primary) $('#collabCopyStatus').textContent = 'Copied ' + $('#collabInviteRole').value + ' invitation with its server address. Send it to your guest.';
+      if (primary && version === copyVersion && session === current && $('#collabInviteRole').value === role) $('#collabCopyStatus').textContent = 'Copied ' + role + ' invitation with its server address. Send it to your guest.';
     } catch { for (let parent = field.parentElement; parent && parent !== dialog; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true; field.focus(); field.select(); error('Press Ctrl+C to copy the selected code. Send the server address too.'); }
   }
   dialog.querySelectorAll('[data-copy]').forEach(button => { button.onclick = () => copyInvitation(button.dataset.copy); });
   $('#collabCopyInvite').onclick = () => copyInvitation($('#collabInviteRole').value === 'viewer' ? 'collabViewerCode' : 'collabEditorCode', true);
-  $('#collabInviteRole').onchange = () => { $('#collabCopyStatus').textContent = ''; render(); };
-  $('#shareProject').onclick = () => { render(); error(''); if (!dialog.open) dialog.showModal(); };
+  $('#collabInviteRole').onchange = () => { copyVersion++; $('#collabCopyStatus').textContent = ''; render(); };
+  $('#shareProject').onclick = () => { render(); if (!dialog.open) dialog.showModal(); };
   $('#collabClose').onclick = () => dialog.close();
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.target.type === 'checkbox' || session || working) return;

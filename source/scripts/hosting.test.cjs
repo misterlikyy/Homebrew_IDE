@@ -115,6 +115,18 @@ test('Missing menu helper explains the bootstrap update with the existing spaced
   assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
 });
 
+test('Incomplete first installation requests the full package instead of an unusable update', t => {
+  const f = serverHarness(t);
+  fs.unlinkSync(path.join(f.hosting, '.env'));
+  fs.unlinkSync(path.join(f.hosting, 'setup-server.sh'));
+  assert.throws(() => f.run('server.sh', ''), error => {
+    const output = error.stderr.toString();
+    assert.match(output, /extract.*whole.*server ZIP/i);
+    assert.doesNotMatch(output, /bash \/tmp\/ide-beta-update/);
+    return true;
+  });
+});
+
 async function updateArchive(f, extra = []) {
   const zip = require('archiver')('zip'), file = path.join(f.directory, 'server.zip'), stream = fs.createWriteStream(file);
   const closed = new Promise((resolve, reject) => { stream.on('close', resolve); stream.on('error', reject); zip.on('error', reject); });

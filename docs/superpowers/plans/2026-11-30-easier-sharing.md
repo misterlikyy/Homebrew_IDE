@@ -63,3 +63,8 @@
 
 - Baseline: npm test, 40 passed, one Linux-only test skipped, zero failures.
 - Pre-flight: Task 1 retains the DOM identifiers consumed by hardware; Task 2 changes labels in the app guide and homepage to match Task 1. Task 3 releases both deliverables together.
+- Tasks 1 and 2 complete: guided flow, role-selected copying, aligned server menu and guides. Regression tests were observed failing before the changes and passing afterward.
+- Review fixes: clear keys when changing servers; preserve errors and rejected invitations; preserve work edited during pending creation or authentication; show the actual corrected destination; suppress stale clipboard permission notices; distinguish incomplete first-time server packages from configured updates.
+- Verification: 43 Node tests passed, one Linux-only test skipped locally; hidden Electron sharing/serial/hardware/visualization checks passed; packaged Windows startup reports 1.0.0-beta.17; packaged source bytes match the tested files; the actual server ZIP passes 13 hosting tests.
+- Windows EXE and ZIP copied to Desktop and SHA-256 verified. Linux assets remain on GitHub.
+- Ruling: app and server presentation changes were committed together because their labels and instructions form one user journey. No protocol or new dependency was needed.

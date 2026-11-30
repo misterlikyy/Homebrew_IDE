@@ -129,17 +129,20 @@ app.whenReady().then(async () => {
     await until(editor, "$('#collabCheckStatus').textContent.includes('Server reachable') && !$('#collabCheck').disabled");
     await editor.webContents.executeJavaScript(`
       if ($('#collabHostProject').hidden || !$('#collabHostAddress').hidden) throw Error('Successful preflight did not advance to project sharing');
+      $('#collabKey').value = 'private-key-for-old-server';
       $('#collabBack').click();
       if ($('#collabHostAddress').hidden) throw Error('Cannot return to the server address');
       $('#collabServer').value = 'http://127.0.0.1:1'; $('#collabServer').dispatchEvent(new Event('input'));
+      if ($('#collabKey').value) throw Error('Changing servers retained the previous server creation key');
       if (!$('#collabHostProject').hidden) throw Error('Changing the address retained a completed preflight');
       $('#collabServer').value = ${JSON.stringify(address)}; $('#collabServer').dispatchEvent(new Event('input')); $('#collabCheck').click();
     `);
     await until(editor, "!$('#collabHostProject').hidden && !$('#collabCheck').disabled");
     await editor.webContents.executeJavaScript(`
-      $('#collabKey').value = 'wrong-key'; $('#collabCreate').click();
+      $('#collabKey').value = 'wrong-key'; $('#collabCreate').click(); $('#collabClose').click();
     `);
     await until(editor, "$('#collabError').textContent.includes('creation key') && !$('#collabCreate').disabled");
+    await editor.webContents.executeJavaScript("$('#shareProject').click(); if (!$('#collabError').textContent.includes('creation key')) throw Error('Reopening erased the failed creation result');");
     let finishCreate, createAttempts = 0;
     ipcMain.removeHandler('collab:create');
     ipcMain.handle('collab:create', async (_, server, project, key) => {
@@ -157,10 +160,23 @@ app.whenReady().then(async () => {
     await editor.webContents.executeJavaScript(`
       if (!$('#collabCheckStatus').textContent.includes('Creating') || !$('#collabBack').disabled || !$('#collabJoinTab').disabled || !$('#collabKey').disabled) throw Error('Session creation needs progress and locked navigation');
       $('#collabCreate').click(); $('#collabClose').click();
+      $('#code').value += '\\n// work during pending creation'; onEdit();
     `);
     if (createAttempts !== 1) throw Error('Duplicate creation was submitted');
     finishCreate();
+    await until(editor, "!ideCollaboration.active && $('#collabError').textContent.includes('workspace changed')");
+    await editor.webContents.executeJavaScript(`
+      if (!fileOf('main.ino').text.includes('work during pending creation')) throw Error('Pending creation discarded new work');
+      $('#shareProject').click();
+      if (!$('#collabError').textContent.includes('workspace changed') || !$('#collabInvite').value.startsWith('IDE1.')) throw Error('Created session cannot be reopened after keeping new work');
+      askConfirm = async () => true; $('#collabSamePC').checked = true; $('#collabJoin').click();
+    `);
     await until(editor, 'ideCollaboration.session?.status === "connected"');
+    await editor.webContents.executeJavaScript(`
+      if (!localStorage.getItem('ide.previous-workspace.' + WS).includes('work during pending creation')) throw Error('Switching to the created session lost the newer workspace backup');
+      ideCollaboration.session.send({ t: 'rotate' });
+    `);
+    await until(editor, "!!$('#collabEditorCode').value");
     const editorCode = await editor.webContents.executeJavaScript("$('#collabEditorCode').value");
     if (!/^IDE2\.[A-Za-z0-9_-]{22}$/.test(editorCode)) throw Error('Guest invitation is not short');
     let copied = '';
@@ -171,6 +187,15 @@ app.whenReady().then(async () => {
     await until(editor, "$('#collabCopyStatus').textContent.includes('Copied')");
     const shortViewer = await editor.webContents.executeJavaScript("$('#collabViewerCode').value");
     if (copied !== address.replace('127.0.0.0', '127.0.0.1') + '\n' + shortViewer) throw Error('Primary invitation copy ignored the selected viewer access');
+    let finishCopy;
+    ipcMain.removeHandler('clipboard:write'); ipcMain.handle('clipboard:write', (_, text) => { copied = text; return new Promise(resolve => { finishCopy = resolve; }); });
+    await editor.webContents.executeJavaScript("$('#collabInviteRole').value = 'editor'; $('#collabInviteRole').dispatchEvent(new Event('change')); $('#collabCopyInvite').click(); $('#collabInviteRole').value = 'viewer'; $('#collabInviteRole').dispatchEvent(new Event('change'));");
+    for (let i = 0; i < 50 && !finishCopy; i++) await wait(10);
+    if (!finishCopy) throw Error('Delayed clipboard write was not requested');
+    finishCopy({ ok: true }); await wait(60);
+    if (await editor.webContents.executeJavaScript("$('#collabCopyStatus').textContent")) throw Error('A stale clipboard result labelled an editor invitation as viewer access');
+    if (copied !== address.replace('127.0.0.0', '127.0.0.1') + '\n' + editorCode) throw Error('Clipboard did not capture the requested editor invitation');
+    ipcMain.removeHandler('clipboard:write'); ipcMain.handle('clipboard:write', (_, text) => { copied = text; return { ok: true }; });
     const viewerCode = await editor.webContents.executeJavaScript("$('#collabFullViewer').value");
     async function joinWindow(code, name) {
       const before = new Set(BrowserWindow.getAllWindows());
@@ -191,6 +216,20 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript("$('#collabJoinServer').value = 'http://127.0.0.1:1'; $('#collabSamePC').checked = true; $('#collabJoin').click();");
       await until(win, "$('#collabError').textContent.includes('Cannot reach') && !$('#collabJoin').disabled");
       if (await win.webContents.executeJavaScript('JSON.stringify(project)') !== workspaceBeforeFailure) throw Error('A failed preflight replaced the guest workspace');
+      await win.webContents.executeJavaScript(`
+        window.validInvitation = $('#collabInvite').value;
+        $('#collabInvite').value = IDECollab.invitation(${JSON.stringify(address)}, '01234567-89ab-cdef-0123-456789abcdef', 'a'.repeat(43));
+        $('#collabInvite').dispatchEvent(new Event('input'));
+        $('#collabJoinServer').value = ${JSON.stringify(address.replace('127.0.0.0', '127.0.0.1'))}; $('#collabJoinServer').dispatchEvent(new Event('input'));
+        if (!$('#collabInvitationPreview').textContent.includes($('#collabJoinServer').value)) throw Error('Invitation preview differs from the corrected destination');
+        window.rejectedInvitation = $('#collabInvite').value; $('#collabSamePC').checked = true; $('#collabJoin').click();
+      `);
+      await until(win, "!ideCollaboration.active && !!$('#collabError').textContent && !$('#collabJoin').disabled");
+      await win.webContents.executeJavaScript(`
+        if ($('#collabInvite').value !== rejectedInvitation || !$('#collabJoinServer').value || !$('#collabSamePC').checked) throw Error('Rejected authentication discarded invitation or address correction');
+        $('#collabInvite').value = ''; $('#collabInvite').dispatchEvent(new Event('input'));
+        $('#collabInvite').value = validInvitation; $('#collabInvite').dispatchEvent(new Event('input'));
+      `);
       await win.webContents.executeJavaScript(`
         const invite = IDECollab.parseInvitation($('#collabInvite').value);
         $('#collabInvite').value = invite.shortCode ? 'http://127.0.0.1:1\\nIDE2.' + invite.shortCode : IDECollab.invitation('http://127.0.0.1:1', invite.room, invite.token);

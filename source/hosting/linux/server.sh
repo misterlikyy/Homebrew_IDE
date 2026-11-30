@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 missing_helper() {
+  if [ ! -f .env ] || [ ! -f compose.yaml ]; then
+    printf 'Server package is missing %s. This first installation is incomplete.\n' "$1" >&2
+    echo 'Download and extract the whole Linux server ZIP, then run bash server.sh in its extracted folder.' >&2
+    echo 'Download: https://github.com/misterlikyy/Homebrew_IDE/releases/download/latest/IDE-beta-collaboration-server-linux.zip' >&2
+    exit 1
+  fi
   printf 'Server package is missing %s. Update this existing folder; keep .env and project volumes.\n' "$1" >&2
   echo 'Run these two commands on this Linux PC:' >&2
   echo 'curl -fL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh -o /tmp/ide-beta-update.sh' >&2
