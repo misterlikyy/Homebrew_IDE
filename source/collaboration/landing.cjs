@@ -7,10 +7,11 @@ module.exports = `<!doctype html>
 <section><strong>Server address for IDE-beta</strong><p>Use this in Share project on the host and guest PCs:</p>
 <input id="address" aria-label="Server address" readonly><button id="copy">Copy address</button><p id="copyStatus" role="status"></p>
 <p id="local" class="note" hidden>This is a localhost address. It works on this PC only. On another PC, use the server PC’s LAN address, such as http://192.168.1.50:1234. Create invitations using that LAN address too.</p></section>
-<ol><li>In IDE-beta, open <strong>Share project</strong> and choose <strong>PCs on the same network</strong>.</li>
-<li>Enter the server address, choose <strong>Check server</strong>, and enter your creation key from setup. The key is needed only to create a session.</li>
-<li>Choose <strong>Share this project</strong>, copy an editor or viewer invitation, and send it to your collaborator.</li>
-<li>They paste it into <strong>Join a session</strong>. They do not need the creation key.</li></ol>
+<ol><li>In IDE-beta, open <strong>Share project → Host a project</strong>. Enter your name and the server address above.</li>
+<li>Choose <strong>Continue</strong>. The app checks the server automatically. Enter your private creation key from setup, then choose <strong>Share this project</strong>.</li>
+<li>Choose <strong>Editor</strong> or <strong>Viewer</strong> access, then <strong>Copy invitation</strong>. Send everything copied to your collaborator.</li>
+<li>They open <strong>Share project → Join a project</strong>, paste everything and choose <strong>Join project</strong>. They do not need server setup or your creation key.</li></ol>
+<p>Need your creation key or server status? On the Linux server, open its existing folder and run <code>bash server.sh</code>. Setup also saves public addresses in <code>CONNECT.txt</code>. Keep your private key out of invitations.</p>
 <p>Local-network sharing is for PCs on the same network. For internet hosting, use your configured HTTPS address.</p>
 <p><a href="/health">View server health</a> · This page confirms server access. Joining a session also needs a valid invitation and a working WebSocket connection.</p></main>
 <script>const address=document.getElementById('address');address.value=location.origin;address.onclick=()=>address.select();document.getElementById('local').hidden=!/^(localhost\\.?|127(?:\\.\\d{1,3}){3}|\\[::1\\])$/.test(location.hostname);document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(address.value);document.getElementById('copyStatus').textContent='Address copied.'}catch{address.focus();address.select();document.getElementById('copyStatus').textContent='Press Ctrl+C to copy the selected address.'}};</script></html>`;

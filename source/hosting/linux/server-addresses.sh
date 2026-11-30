@@ -30,8 +30,10 @@ show_connection_info() {
     echo 'Only for a test on the server PC itself: http://127.0.0.1:1234'
     if [ "$bind" = 127.0.0.1 ]; then echo 'Port is configured for this PC only. Rerun setup and choose 1 for local-network sharing.'; fi
   fi
-  echo 'In IDE-beta: Share project → PCs on the same network (or HTTPS internet mode) → Check server → Share this project.'
-  echo 'Guests choose Join a project and paste an editor/viewer invitation; they do not need the server creation key.'
+  echo 'HOST: IDE-beta → Share project → Host a project → paste the address → Continue → enter your creation key → Share this project.'
+  echo 'INVITE: Choose Editor or Viewer, then Copy invitation. Send everything copied to your guest.'
+  echo 'GUEST: Share project → Join a project → paste everything → Join project. No creation key or server setup needed.'
   echo 'Old localhost invitation? In the guest app, replace Connect to this server with the host LAN address.'
   printf 'Check again from any folder: bash %q status\n' "$PWD/server.sh"
+  printf 'Server menu from any folder: bash %q\n' "$PWD/server.sh"
 }

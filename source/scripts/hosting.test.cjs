@@ -92,6 +92,29 @@ test('Updating a server retains its key and writes public connection instruction
   assert.ok(output.includes(f.key), 'Setup must display the private key to its operator');
 });
 
+test('Server menu guides a first installation from any working folder', t => {
+  const f = serverHarness(t);
+  fs.unlinkSync(path.join(f.hosting, '.env'));
+  const output = f.run('server.sh', '', {}, '1\n');
+  assert.match(output, /First-time setup/);
+  assert.match(output, /Server is running and responding/);
+  assert.ok(fs.existsSync(path.join(f.hosting, '.env')));
+});
+
+test('Missing menu helper explains the bootstrap update with the existing spaced folder', t => {
+  const f = serverHarness(t);
+  fs.unlinkSync(path.join(f.hosting, 'update-server.sh'));
+  assert.throws(() => f.run('server.sh', 'update'), error => {
+    const output = error.stderr.toString();
+    assert.match(output, /missing.*update-server.sh/i);
+    assert.match(output, /curl -fL/);
+    assert.match(output, /ide-beta-update.sh/);
+    assert.ok(!output.includes(f.key));
+    return true;
+  });
+  assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
+});
+
 async function updateArchive(f, extra = []) {
   const zip = require('archiver')('zip'), file = path.join(f.directory, 'server.zip'), stream = fs.createWriteStream(file);
   const closed = new Promise((resolve, reject) => { stream.on('close', resolve); stream.on('error', reject); zip.on('error', reject); });

@@ -98,6 +98,28 @@ app.whenReady().then(async () => {
     await new Promise(resolve => service.server.listen(0, '127.0.0.1', resolve));
     const address = 'http://127.0.0.0:' + service.server.address().port;
     await editor.webContents.executeJavaScript(`
+      if (!$('#collabHostAddress') || !$('#collabHostProject')?.hidden || !$('#collabBack')) throw Error('Guided hosting must start with the server address');
+      if (!$('#collabInviteRole') || !$('#collabCopyInvite')) throw Error('A single invitation copy action with an access choice is missing');
+    `);
+    let finishCheck;
+    ipcMain.removeHandler('collab:check');
+    ipcMain.handle('collab:check', () => new Promise(resolve => { finishCheck = resolve; }));
+    await editor.webContents.executeJavaScript(`
+      $('#collabMode').value = 'computer'; $('#collabServer').value = ${JSON.stringify(address)}; $('#collabCheck').click();
+      if (!$('#collabJoinTab').disabled || !$('#collabBack').disabled || !$('#collabServer').disabled || !$('#collabCheck').disabled) throw Error('Pending preflight allows navigation or duplicate checks');
+      $('#collabServer').value = 'http://127.0.0.1:1'; $('#collabServer').dispatchEvent(new Event('input'));
+    `);
+    for (let i = 0; i < 50 && !finishCheck; i++) await wait(10);
+    if (!finishCheck) throw Error('Delayed preflight was not requested');
+    finishCheck({ ok: true, address: address.replace('127.0.0.0', '127.0.0.1'), kind: 'computer' });
+    await until(editor, "$('#collabError').textContent.includes('address changed') && !$('#collabCheck').disabled");
+    if (!(await editor.webContents.executeJavaScript("$('#collabHostProject').hidden"))) throw Error('Stale preflight advanced hosting');
+    ipcMain.removeHandler('collab:check');
+    ipcMain.handle('collab:check', async (_, value) => {
+      try { return await require('../collaboration/connection.cjs').checkServer(value, (url, options) => require('electron').net.fetch(url, options)); }
+      catch (error) { return { ok: false, error: error.message }; }
+    });
+    await editor.webContents.executeJavaScript(`
       $('#collabName').value = 'Owner'; $('#collabServer').value = ${JSON.stringify(address)};
       $('#collabMode').value = 'network'; $('#collabCreate').click();
     `);
@@ -106,12 +128,38 @@ app.whenReady().then(async () => {
     await editor.webContents.executeJavaScript("$('#collabMode').value = 'computer'; $('#collabCheck').click();");
     await until(editor, "$('#collabCheckStatus').textContent.includes('Server reachable') && !$('#collabCheck').disabled");
     await editor.webContents.executeJavaScript(`
+      if ($('#collabHostProject').hidden || !$('#collabHostAddress').hidden) throw Error('Successful preflight did not advance to project sharing');
+      $('#collabBack').click();
+      if ($('#collabHostAddress').hidden) throw Error('Cannot return to the server address');
+      $('#collabServer').value = 'http://127.0.0.1:1'; $('#collabServer').dispatchEvent(new Event('input'));
+      if (!$('#collabHostProject').hidden) throw Error('Changing the address retained a completed preflight');
+      $('#collabServer').value = ${JSON.stringify(address)}; $('#collabServer').dispatchEvent(new Event('input')); $('#collabCheck').click();
+    `);
+    await until(editor, "!$('#collabHostProject').hidden && !$('#collabCheck').disabled");
+    await editor.webContents.executeJavaScript(`
       $('#collabKey').value = 'wrong-key'; $('#collabCreate').click();
     `);
     await until(editor, "$('#collabError').textContent.includes('creation key') && !$('#collabCreate').disabled");
+    let finishCreate, createAttempts = 0;
+    ipcMain.removeHandler('collab:create');
+    ipcMain.handle('collab:create', async (_, server, project, key) => {
+      createAttempts++;
+      const response = await fetch(server + '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(project) });
+      const result = await response.json();
+      await new Promise(resolve => { finishCreate = resolve; });
+      return { ok: response.ok, ...result };
+    });
     await editor.webContents.executeJavaScript(`
       $('#collabKey').value = 'ui-test-key'; $('#collabCreate').click();
     `);
+    for (let i = 0; i < 100 && !finishCreate; i++) await wait(10);
+    if (!finishCreate) throw Error('Session creation was not requested');
+    await editor.webContents.executeJavaScript(`
+      if (!$('#collabCheckStatus').textContent.includes('Creating') || !$('#collabBack').disabled || !$('#collabJoinTab').disabled || !$('#collabKey').disabled) throw Error('Session creation needs progress and locked navigation');
+      $('#collabCreate').click(); $('#collabClose').click();
+    `);
+    if (createAttempts !== 1) throw Error('Duplicate creation was submitted');
+    finishCreate();
     await until(editor, 'ideCollaboration.session?.status === "connected"');
     const editorCode = await editor.webContents.executeJavaScript("$('#collabEditorCode').value");
     if (!/^IDE2\.[A-Za-z0-9_-]{22}$/.test(editorCode)) throw Error('Guest invitation is not short');
@@ -119,6 +167,10 @@ app.whenReady().then(async () => {
     ipcMain.removeHandler('clipboard:write'); ipcMain.handle('clipboard:write', (_, text) => { copied = text; return { ok: true }; });
     await editor.webContents.executeJavaScript("document.querySelector('[data-copy=collabEditorCode]').onclick()");
     if (copied !== address.replace('127.0.0.0', '127.0.0.1') + '\n' + editorCode) throw Error('Copy invitation did not include the short code and address');
+    await editor.webContents.executeJavaScript("$('#collabInviteRole').value = 'viewer'; $('#collabInviteRole').dispatchEvent(new Event('change')); $('#collabCopyInvite').click();");
+    await until(editor, "$('#collabCopyStatus').textContent.includes('Copied')");
+    const shortViewer = await editor.webContents.executeJavaScript("$('#collabViewerCode').value");
+    if (copied !== address.replace('127.0.0.0', '127.0.0.1') + '\n' + shortViewer) throw Error('Primary invitation copy ignored the selected viewer access');
     const viewerCode = await editor.webContents.executeJavaScript("$('#collabFullViewer').value");
     async function joinWindow(code, name) {
       const before = new Set(BrowserWindow.getAllWindows());
@@ -135,6 +187,10 @@ app.whenReady().then(async () => {
       `);
       await until(win, "$('#collabError').textContent.includes('localhost') && !$('#collabJoin').disabled");
       if (await win.webContents.executeJavaScript('ideCollaboration.active')) throw Error('A localhost invitation joined without explaining its scope');
+      const workspaceBeforeFailure = await win.webContents.executeJavaScript('JSON.stringify(project)');
+      await win.webContents.executeJavaScript("$('#collabJoinServer').value = 'http://127.0.0.1:1'; $('#collabSamePC').checked = true; $('#collabJoin').click();");
+      await until(win, "$('#collabError').textContent.includes('Cannot reach') && !$('#collabJoin').disabled");
+      if (await win.webContents.executeJavaScript('JSON.stringify(project)') !== workspaceBeforeFailure) throw Error('A failed preflight replaced the guest workspace');
       await win.webContents.executeJavaScript(`
         const invite = IDECollab.parseInvitation($('#collabInvite').value);
         $('#collabInvite').value = invite.shortCode ? 'http://127.0.0.1:1\\nIDE2.' + invite.shortCode : IDECollab.invitation('http://127.0.0.1:1', invite.room, invite.token);
@@ -179,7 +235,7 @@ app.whenReady().then(async () => {
     await editor.webContents.executeJavaScript("$('#shareProject').click()");
     await until(editor, "$('#collabDialog').open");
     await wait(250);
-    if (process.env.IDE_CAPTURE_COLLAB) fs.writeFileSync(path.join(root, 'dist', 'collaboration-preview.png'), (await editor.webContents.capturePage()).toPNG());
+    if (process.env.IDE_CAPTURE_COLLAB) { await editor.webContents.capturePage(); await wait(100); fs.writeFileSync(path.join(root, 'dist', 'collaboration-preview.png'), (await editor.webContents.capturePage()).toPNG()); }
     await editor.webContents.executeJavaScript("$('#collabEnd').click()");
     await until(guest, '!ideCollaboration.active');
     await until(viewer, '!ideCollaboration.active');

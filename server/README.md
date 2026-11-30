@@ -10,9 +10,9 @@ Supports **Ubuntu, Debian, Fedora and Linux Mint**.
 
 1. [Download the server ZIP](https://github.com/misterlikyy/Homebrew_IDE/releases/download/latest/IDE-beta-collaboration-server-linux.zip).
 2. Extract it and open a terminal in that folder.
-3. Run `bash setup-server.sh` and choose **1** for your local network. Wait for **Server is running and responding**.
-4. In IDE-beta, choose **Share project → PCs on the same network**. Enter the displayed **Address for all PCs** on the host too, then choose **Check server**.
-5. Enter the creation key, share the project, and send an editor/viewer invitation. Guests choose **Join a project** and paste the invitation; they do not need the creation key.
+3. Run `bash server.sh`. First launch starts setup. Choose **1** for your local network and wait for **Server is running and responding**.
+4. In IDE-beta, choose **Share project → Host a project**. Enter the displayed **Address for all PCs**, including on the host PC, then choose **Continue**.
+5. Enter the creation key and share the project. Choose **Editor** or **Viewer** and **Copy invitation**. Guests choose **Join a project**, paste everything, then **Join project**. No separate connection check or creation key needed.
 
 **Next time:** run `bash server.sh` in the extracted folder for a menu. It can check, start, restart or stop the server and show your creation key. Setup saves addresses and a status command in `CONNECT.txt`.
 

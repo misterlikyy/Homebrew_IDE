@@ -7,10 +7,12 @@
 ## Host: share your project
 
 1. [Set up the server](../server/README.md) on a Linux PC. Keep it on and connect both PCs to the same local network.
-2. Open **Share project → PCs on the same network** in IDE-beta.
+2. Open **Share project → Host a project** in IDE-beta and enter your display name.
 3. Enter the **Address for all PCs** from setup or `CONNECT.txt`, for example `http://192.168.1.50:1234`. Use this address on the host PC too.
-4. Choose **Check server**. When it says **Server reachable**, enter your display name and private creation key, then choose **Share this project**.
-5. Copy an **editor** or **viewer** invitation and send it to your collaborator.
+4. Choose **Continue — check connection**. The app checks your server and opens step 2. Enter the private creation key, then choose **Share this project**. Use **Back** to change the address.
+5. Choose **Editor** or **Viewer**, then **Copy invitation**. Send everything copied to your collaborator.
+
+Your name and last working server address are remembered. Private keys and invitations are not saved as settings. **Connection options** contains same-PC testing and HTTPS internet mode. The normal choice is PCs on the same network.
 
 Updated servers issue **27-character guest codes** (`IDE2.…`). **Copy invitation** includes the server address on the line above the code, so the guest can paste both at once. If sending just the code, also send the server address. Owner recovery codes stay full length. **Full invitations for older apps** remains available.
 
@@ -20,11 +22,18 @@ The creation key is checked when creating the session. Guests do not need it. To
 
 ## Guest: join the project
 
-1. Open **Share project → Join a project**, enter a display name and paste the invitation under **Join a session**. You can paste the address and short code together, or paste the code alone and enter the host’s address below. The app remembers the last server you joined.
-2. Check **Connect to this server**. It should show the host’s LAN address.
-3. Choose **Check invitation server**, then **Join session**. The app backs up your current workspace before opening the shared code.
+1. Open **Share project → Join a project**, enter your name and paste the whole invitation.
+2. Choose **Join project**. The app checks the server and invitation automatically, then asks before switching workspaces. Your current workspace is backed up.
 
-**Have an older localhost invitation?** Replace **Connect to this server** with the host’s LAN address, then join. The room and access code stay unchanged; this works if the session still exists on that server. You do not need to create another session just to fix its address. For future invitations, the host should create sessions using the LAN address.
+That is all guests need: no server installation and no creation key. If you have only a short code, open **Server address and connection options** and enter the address from your host. A remembered address is shown explicitly so you can check it. Failed checks keep your invitation and workspace intact.
+
+**Have an older localhost invitation?** Connection options opens automatically. Replace **Connect to this server** with the host’s LAN address, then join. The room and access code stay unchanged; this works if the session still exists on that server. Confirm **I am joining on the PC that runs the server** only when that is true. Hosts should reopen the session through its LAN address before copying invitations for another PC.
+
+## While you work together
+
+The session shows its connection state, participants and Arduino status. **Dashboard**, **Board**, **Monitor** and **Visualization** open the shared views. The owner chooses whether to enable **Share my Arduino with editors**. An editor’s uploads and serial commands then run on the owner’s PC; viewers can only watch.
+
+**Connection details and Arduino help** contains diagnostics and server update instructions. **Invitation details and owner recovery** contains full invitations and the private recovery code. **Manage this session** contains invitation replacement and ending the session. Leaving keeps a local copy; save the owner recovery code before leaving if you want to reopen the same session.
 
 ## If it does not connect
 
@@ -52,7 +61,7 @@ On the Linux server, run `bash server.sh update` in its existing folder. If that
 Update both apps and the server package first. The **Arduino host is the session owner’s IDE PC**, which can be Windows or Linux. It is separate from the Linux collaboration server; they can run on the same PC or on different PCs.
 
 1. Plug the Arduino into the owner’s PC. Select its board and port there, install its upload tools/libraries if needed, and connect it.
-2. In the owner’s **Share project** session, enable **Share my Arduino with this session’s editors**. This grants editors permission to build/upload on this PC and send Arduino serial commands. Only one owner window can host hardware at a time.
+2. In the owner’s **Share project** session, enable **Share my Arduino with editors**. This grants editors permission to build/upload on this PC and send Arduino serial commands. Only one owner window can host hardware at a time.
 3. On a guest PC, use **Build** or **Upload** normally. The host compiles and uploads the shared code snapshot from when you requested it. Progress, errors and the result appear in the shared output. The guest does not need a local Arduino or upload tools.
 4. Use **Dashboard**, **Board**, **Monitor** or **Visualization** in Share project to open the views you need. They show the host’s real serial readings, pin reports and last uploaded program. Visualization components, positions and pin assignments are shared with the project; each person keeps their own window layout and zoom.
 5. Editors can send commands in Monitor and connect/disconnect the host’s serial monitor. **Viewers can watch, but cannot upload, send commands or edit the visualization.** Board/port selection, library installation, firmware backup and the hardware self-test stay on the host PC.

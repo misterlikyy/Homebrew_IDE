@@ -56,6 +56,7 @@ if ! bash ./status-server.sh --wait; then
   exit 1
 fi
 echo "Server creation key (keep private; enter it only when creating sessions): $key"
-echo 'Open IDE-beta → Share project, enter the address, your display name and creation key.'
+echo 'Open IDE-beta → Share project → Host a project. Paste the Address for all PCs, choose Continue, then enter your name and creation key.'
+echo 'Choose Share this project → Editor or Viewer → Copy invitation. Guests paste the whole invitation and choose Join project.'
 echo 'Keep this PC powered on while collaborating. Shared projects are stored in a persistent Docker volume.'
 printf 'Next time, open the server menu from any folder: bash %q\n' "$PWD/server.sh"

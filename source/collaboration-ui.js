@@ -3,7 +3,12 @@
   if (VIEW) { $('#shareProject').hidden = true; return; }
   const style = document.createElement('style');
   style.textContent = `
-    #collabDialog{width:min(650px,94vw);max-height:88vh;overflow:auto;padding:24px}
+    #collabDialog{width:min(650px,94vw);max-height:88vh;overflow:auto;padding:24px;border-radius:16px}
+    #collabDialog [hidden]{display:none!important}#collabDialog section{border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+    #collabDialog .collab-step{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--accent);margin:0 0 8px}
+    #collabDialog details{margin:14px 0}#collabDialog summary{cursor:pointer;color:var(--mute);font-size:12px}#collabDialog button:disabled{opacity:.55;cursor:wait}
+    #collabDialog .collab-primary-copy{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}#collabDialog .collab-primary-copy label{margin-top:0}
+    #collabDialog button{min-height:34px}#collabDialog .collab-state{padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12px;line-height:1.6}
     #collabDialog h2{margin:0 0 8px}#collabDialog h3{margin:20px 0 8px;font-size:14px}
     #collabDialog label{display:block;margin:12px 0 5px;font-size:12px;color:var(--mute)}
     #collabDialog input,#collabDialog textarea,#collabDialog select{width:100%;box-sizing:border-box;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:9px;font:12px var(--mono)}
@@ -21,46 +26,58 @@
   dialog.setAttribute('aria-labelledby', 'collabHeading');
   dialog.innerHTML = `
     <h2 id="collabHeading">Share project</h2>
-    <p class="collab-note">Work on code and visualization together. The owner can share their Arduino so editors build, upload and use its live Dashboard from another PC.</p>
+    <p class="collab-note">Edit code and visualization together. Share an Arduino for uploads and live views from another PC.</p>
     <label for="collabName">Your display name</label><input id="collabName" maxlength="40" autocomplete="nickname" placeholder="Your name">
     <div id="collabSetup">
       <div class="collab-switch" aria-label="Share or join"><button id="collabCreateTab" aria-pressed="true">Host a project</button><button id="collabJoinTab" aria-pressed="false">Join a project</button></div>
       <div id="collabCreateSection">
-      <h3>Create a session</h3>
-      <p class="collab-note">Use your own server. No public online server is provided.</p>
-      <label for="collabMode">Where are you collaborating?</label><select id="collabMode"><option value="network">PCs on the same network</option><option value="computer">Only on this PC</option><option value="internet">Over the internet with HTTPS</option></select>
-      <label for="collabServer">Server address from the host PC</label><input id="collabServer" placeholder="http://192.168.1.50:1234" spellcheck="false">
+      <section id="collabHostAddress"><p class="collab-step">Step 1 of 2 · Connect your server</p>
+      <label for="collabServer">Server address</label><input id="collabServer" placeholder="http://192.168.1.50:1234" spellcheck="false" autocomplete="off">
+      <p class="collab-note">Use the “Address for all PCs” from your server setup. We remember your last working address.</p>
+      <details id="collabConnectionOptions"><summary>Connection options</summary>
+      <label for="collabMode">Where are you collaborating?</label><select id="collabMode"><option value="network">PCs on the same network</option><option value="computer">Only on this PC</option><option value="internet">Over the internet with HTTPS</option></select></details>
       <p id="collabAddressHint" class="collab-note collab-warning"></p>
-      <button id="collabCheck">Check server</button>
-      <label for="collabKey">Server creation key (from server setup)</label><input id="collabKey" type="password" autocomplete="off" placeholder="Paste the private key from server setup">
-      <div class="collab-actions"><button id="collabCreate" class="primary">Share this project</button></div>
+      <button id="collabCheck" class="primary">Continue — check connection</button></section>
+      <section id="collabHostProject" hidden><p class="collab-step">Step 2 of 2 · Share your project</p>
+      <p id="collabProjectSummary" class="collab-state"></p>
+      <label for="collabKey">Private creation key</label><input id="collabKey" type="password" autocomplete="off" placeholder="Paste the key from server setup">
+      <p class="collab-note">Only the session owner needs this key. Find it on the server PC with <code>bash server.sh key</code>. Guests use an invitation instead.</p>
+      <div class="collab-actions"><button id="collabBack">Back</button><button id="collabCreate" class="primary">Share this project</button></div></section>
       </div><div id="collabJoinSection" hidden>
-      <h3>Join a session</h3><label for="collabInvite">Invitation code</label><textarea id="collabInvite" spellcheck="false" placeholder="Paste a short IDE2 code, address + code, or an older IDE1 invitation"></textarea>
-      <div id="collabJoinDetails" hidden><label for="collabJoinServer">Connect to this server</label><input id="collabJoinServer" spellcheck="false">
-      <p id="collabJoinHint" class="collab-note collab-warning"></p><label id="collabSameLabel"><input type="checkbox" id="collabSamePC"> I am joining on the PC that runs the server</label><button id="collabJoinCheck">Check invitation server</button></div>
-      <div class="collab-actions"><button id="collabJoin">Join session</button><button id="collabRecover">Open recovered local draft</button></div>
+      <section><p class="collab-step">Paste once · Join together</p><label for="collabInvite">Invitation from your host</label><textarea id="collabInvite" spellcheck="false" placeholder="Paste the copied invitation here — address and code together"></textarea>
+      <p id="collabInvitationPreview" class="collab-note" role="status">Short and older full invitations both work. You do not need the creation key.</p>
+      <details id="collabJoinDetails" hidden><summary>Server address and connection options</summary><label for="collabJoinServer">Connect to this server</label><input id="collabJoinServer" spellcheck="false">
+      <p id="collabJoinHint" class="collab-note collab-warning"></p><label id="collabSameLabel"><input type="checkbox" id="collabSamePC"> I am joining on the PC that runs the server</label><button id="collabJoinCheck">Test connection again</button></details>
+      <div class="collab-actions"><button id="collabJoin" class="primary">Join project</button></div>
+      <p class="collab-note">We check the connection automatically and back up your current workspace before switching.</p></section>
       </div>
-      <details class="collab-note"><summary>First time? Quick setup and fixes</summary><ol><li>On the host Linux PC, extract the server ZIP. Open its folder in a terminal and run <code>bash setup-server.sh</code>. Choose 1 for local-network sharing.</li><li>Use the displayed <strong>address for all PCs</strong> here, including on the host. Keep the creation key private.</li><li>Choose Check server, then Share this project. Send an editor or viewer invitation.</li><li>Guests paste the invitation and choose Join session. They do not need the creation key.</li></ol><p>If an old invitation says localhost or 127.0.0.1, replace its server address above with the host’s LAN address. This keeps the same invitation and session.</p><p>Server running but cannot connect? Open the address followed by <code>/health</code> in the guest PC’s browser. If it shows <code>"ok":true</code>, the server is reachable. Check the invitation next. Otherwise check the server, network and host firewall.</p></details>
+      <details class="collab-note"><summary>Server setup and connection help</summary><p>No public server is provided. Run your own on Linux Mint, Ubuntu, Debian or Fedora.</p><ol><li>Extract the server ZIP, open its folder in a terminal and run <code>bash server.sh</code>. First launch starts setup. Choose 1 for local-network sharing.</li><li>Copy the <strong>Address for all PCs</strong> here, including on the host PC. Keep the creation key private.</li><li>Choose Continue, enter the key, then Share this project. Copy an invitation and send it to your guest.</li><li>Guests paste everything and choose Join project. They do not need server setup or the creation key.</li></ol><p>Localhost or 127.0.0.1 points to the PC using it. For another PC, open the invitation’s connection options and enter the server’s LAN address.</p><p>If connection fails, open the address followed by <code>/health</code> in this PC’s browser. <code>"ok":true</code> confirms server access. Otherwise check the server PC, network and firewall.</p><button id="collabRecover">Open recovered local draft</button></details>
     </div>
     <div id="collabSession" hidden>
-      <h3 id="collabState">Connecting…</h3><p class="collab-note" id="collabDetail"></p>
+      <h3 id="collabState" role="status">Connecting…</h3><p class="collab-note" id="collabDetail"></p><p id="collabAccessNote" class="collab-note"></p>
       <ul id="collabPeople" aria-label="Session participants"></ul>
       <p id="collabHardwareStatus" class="collab-note"></p>
-      <button id="collabHardwareCheck">Check Arduino sharing support</button>
-      <p id="collabHardwareCheckResult" class="collab-note" role="status"></p>
-      <details id="collabHardwareHelp" class="collab-note"><summary>Enable sharing on an older server</summary><p>The app and the Linux server both need the hardware-sharing update. On the server PC, open its existing server folder in a terminal and run <code>bash server.sh update</code>. Keep that folder, its <code>.env</code>, and Docker volumes.</p><p>Missing the update command? Download the newest server ZIP from the repository’s release, extract its files into the same server folder while keeping <code>.env</code>, then run <code>bash setup-server.sh</code>. Re-running an older setup script by itself does not download new server code.</p><p>After the server rebuilds, this app reconnects automatically. Enable sharing in the session owner’s window on the PC with the Arduino.</p></details>
-      <div class="collab-actions"><button data-shared-view="dash">Dashboard</button><button data-shared-view="board">Board</button><button data-shared-view="mon">Monitor</button><button data-shared-view="proj">Visualization</button></div>
       <div id="collabOwner" hidden>
-        <label><input type="checkbox" id="collabHardware" aria-describedby="collabHardwareStatus"> Share my Arduino with this session’s editors — allow uploads and serial commands on this PC</label>
-        <p id="collabInviteHint" class="collab-note"></p>
+        <section><h3 style="margin-top:0">Invite someone</h3>
+        <div class="collab-primary-copy"><div><label for="collabInviteRole">Their access</label><select id="collabInviteRole"><option value="editor">Editor — edit code and use the shared Arduino</option><option value="viewer">Viewer — watch without making changes</option></select></div><button id="collabCopyInvite" class="primary">Copy invitation</button></div>
+        <p id="collabCopyStatus" class="collab-note" role="status"></p><p id="collabInviteHint" class="collab-note"></p>
+        <label><input type="checkbox" id="collabHardware" aria-describedby="collabHardwareStatus"> Share my Arduino with editors</label><p class="collab-note">Uploads and serial commands run on this PC. Guests see its live Dashboard, Board, Monitor and Visualization.</p></section>
+      </div>
+      <div class="collab-actions"><button data-shared-view="dash">Dashboard</button><button data-shared-view="board">Board</button><button data-shared-view="mon">Monitor</button><button data-shared-view="proj">Visualization</button></div>
+      <details id="collabDiagnostics"><summary>Connection details and Arduino help</summary><button id="collabHardwareCheck">Check Arduino sharing support</button>
+      <p id="collabHardwareCheckResult" class="collab-note" role="status"></p>
+      <details id="collabHardwareHelp" class="collab-note"><summary>Enable sharing on an older server</summary><p>Update the app and Linux server. On the server PC, open its existing folder and run <code>bash server.sh update</code>. Keep that folder, its <code>.env</code>, and Docker volumes.</p><p>Missing server.sh or update-server.sh? In that existing server folder, run these two commands:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">curl -fL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh -o /tmp/ide-beta-update.sh
+bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update. Enable Arduino sharing in the owner’s window on the PC with the Arduino.</p></details></details>
+      <details id="collabAdvancedInvites" hidden><summary>Invitation details and owner recovery</summary>
         <label for="collabShareServer">Server address — included when you copy a short invitation</label><input id="collabShareServer" readonly><button data-copy="collabShareServer">Copy server address</button>
         <label for="collabEditorCode">Editor invitation — can change code</label><input id="collabEditorCode" readonly aria-label="Editor invitation"><button data-copy="collabEditorCode">Copy editor invitation</button>
         <label for="collabViewerCode">Viewer invitation — can read code</label><input id="collabViewerCode" readonly aria-label="Viewer invitation"><button data-copy="collabViewerCode">Copy viewer invitation</button>
         <details><summary>Full invitations for older apps</summary><label for="collabFullEditor">Full editor invitation</label><textarea id="collabFullEditor" readonly></textarea><button data-copy="collabFullEditor">Copy full editor invitation</button><label for="collabFullViewer">Full viewer invitation</label><textarea id="collabFullViewer" readonly></textarea><button data-copy="collabFullViewer">Copy full viewer invitation</button></details>
         <details><summary>Owner recovery code — keep private</summary><p class="collab-note">Keep this code to reopen the session as its owner. Credentials are not stored in your sketch or project file.</p><textarea id="collabOwnerCode" readonly aria-label="Owner recovery invitation"></textarea><button data-copy="collabOwnerCode">Copy owner recovery code</button></details>
-      </div>
-      <div class="collab-actions"><button id="collabRotate" hidden>Replace guest invitations</button><button id="collabEnd" hidden>End session for everyone</button><button id="collabLeave">Leave session</button></div>
-      <p class="collab-note">Leaving keeps a local copy of the shared code. File → Restore Previous Workspace returns to the project you had before joining. Sessions expire after 7 days without changes.</p>
+      </details>
+      <details id="collabManage" hidden><summary>Manage this session</summary><p class="collab-note">Replacing invitations disconnects guests. Ending a session deletes its server copy.</p><div class="collab-actions"><button id="collabRotate" hidden>Replace guest invitations</button><button id="collabEnd" hidden>End session for everyone</button></div></details>
+      <div class="collab-actions"><button id="collabLeave">Leave session</button></div>
+      <p class="collab-note">Leaving keeps a local copy. File → Restore Previous Workspace returns to your previous project. Sessions expire after 7 days without changes. Keep your owner recovery code to reopen your session.</p>
     </div>
     <p id="collabCheckStatus" role="status"></p><p id="collabError" role="status"></p><div class="collab-actions"><button id="collabClose">Close</button></div>`;
   document.body.appendChild(dialog);
@@ -92,11 +109,15 @@
     sharedViewReadOnly = controller.readOnly;
     const owner = session?.role === 'owner';
     $('#collabOwner').hidden = !owner; $('#collabRotate').hidden = !owner; $('#collabEnd').hidden = !owner;
+    $('#collabAdvancedInvites').hidden = $('#collabManage').hidden = !owner;
+    $('#collabCopyInvite').disabled = !session?.ready || !keys[$('#collabInviteRole').value];
     $('#collabRotate').disabled = $('#collabEnd').disabled = !session?.ready;
-    $('#collabInviteHint').textContent = (owner && !keys.editor ? 'You reopened this session with its owner code. Use Replace guest invitations to issue new guest codes.' : 'Share only the invitation for the access you want to grant.') + (session && IDECollab.addressKind(session.server) === 'computer' ? ' These invitations use localhost and work on this PC only. For another PC, enter the host’s LAN address in the invitation server field when joining, or create a session using that LAN address.' : '');
-    if (owner && keys.editor) $('#collabInviteHint').textContent += session.shortInvitations ? ' Guest codes are 27 characters. Copy includes the server address, so your guest can paste everything at once.' : ' Short codes need an updated server and a new session, or Replace guest invitations on an updated server. Full invitations still work.';
+    $('#collabInviteHint').textContent = owner && !keys.editor ? 'Owner session recovered. Open Manage this session → Replace guest invitations to create fresh guest codes.' : 'Send the copied invitation to your guest. It includes the server address; they paste everything at once.';
+    if (session && IDECollab.addressKind(session.server) === 'computer') $('#collabInviteHint').textContent = 'This PC only: this session uses localhost. For another PC, reopen this session using the server’s LAN address before copying invitations.';
+    else if (owner && keys.editor && !session.shortInvitations) $('#collabInviteHint').textContent += ' This server uses full invitations. Update it for short codes.';
     if (!session) { $('#shareProject').textContent = 'Share project'; overlay.replaceChildren(); return; }
     $('#collabShareServer').value = session.server;
+    $('#collabAccessNote').textContent = session.role === 'viewer' ? 'Viewer access: watch code and live views. Editing, uploads and serial commands are disabled.' : session.role === 'editor' ? 'Editor access: edit together. When the owner shares an Arduino, your uploads and serial commands run on their PC.' : 'You own this session. Choose guest access below; Arduino control is off until you enable it.';
     const labels = { connecting: 'Connecting…', reconnecting: 'Reconnecting…', connected: 'Connected · saved', saving: 'Saving changes…', offline: 'Offline · local draft', ended: 'Session ended' };
     $('#collabState').textContent = labels[session.status] || session.status;
     $('#shareProject').textContent = session.status === 'connected' ? 'Sharing · ' + session.role : 'Sharing · ' + session.status;
@@ -159,10 +180,10 @@
   }
   function start(invite, ownerKeys = {}, isJoin = false) {
     firstApply = true; joining = isJoin;
-    keys = ownerKeys; people = []; error(''); statusMessage = '';
+    keys = ownerKeys; people = []; error(''); statusMessage = ''; $('#collabCheckStatus').textContent = '';
     session = new IDECollab.Session({ ...invite, name: $('#collabName').value,
       beforeRemote: cursor, onProject: apply, beforeReject: backup,
-      onReady: () => { if (isJoin && session.role === 'owner') keys.owner = invite.token; try { localStorage.setItem('ide.collab-server', session.server); } catch {} render(); controller.hardwareReady?.(); }, onPeople: value => { people = value; render(); },
+      onReady: () => { if (isJoin && session.role === 'owner') keys.owner = invite.token; try { localStorage.setItem('ide.collab-server', session.server); } catch {} render(); if (!session.sharedHardware) { $('#collabDiagnostics').open = true; $('#collabHardwareHelp').open = true; } controller.hardwareReady?.(); }, onPeople: value => { people = value; render(); },
       onInvites: value => { keys = { ...keys, ...value }; render(); },
       onStatus: (status, message) => { statusMessage = message || ''; if (['offline', 'ended'].includes(status)) controller.hardwareOffline?.(); render(); },
       onHardware: message => controller.onHardware?.(message),
@@ -178,9 +199,17 @@
     controller.hardwareLeave?.();
     backup(); session?.close(); session = null; keys = {}; people = []; clearTimeout(presenceTimer); render(); saveProject(); broadcastProject(true);
     $('#collabKey').value = ''; $('#collabInvite').value = ''; for (const id of ['collabOwnerCode', 'collabEditorCode', 'collabViewerCode', 'collabFullEditor', 'collabFullViewer']) $('#' + id).value = '';
+    checkedConnection = ''; hostStep(false); previewInvitation(); $('#collabCopyStatus').textContent = '';
   }
-  let working = false, previewCode = '';
+  let working = false, previewCode = '', checkedConnection = '';
+  function hostStep(ready) {
+    $('#collabHostAddress').hidden = ready; $('#collabHostProject').hidden = !ready;
+    $('#collabProjectSummary').textContent = '“' + project.name + '” · ' + project.files.length + ' file(s) · ' + checkedConnection;
+    if (dialog.open) (ready ? $('#collabKey') : $('#collabServer')).focus();
+  }
+  function invalidateConnection() { checkedConnection = ''; hostStep(false); $('#collabCheckStatus').textContent = ''; addressHint(); }
   for (const [id, host] of [['collabCreateTab', true], ['collabJoinTab', false]]) $('#' + id).onclick = () => {
+    if (working) return;
     $('#collabCreateSection').hidden = !host; $('#collabJoinSection').hidden = host;
     $('#collabCreateTab').setAttribute('aria-pressed', String(host)); $('#collabJoinTab').setAttribute('aria-pressed', String(!host));
     error(''); $('#collabCheckStatus').textContent = '';
@@ -201,14 +230,17 @@
     let local = false;
     try { local = IDECollab.addressKind($('#collabJoinServer').value) === 'computer'; } catch {}
     $('#collabSameLabel').hidden = !local;
+    if (local || !$('#collabJoinServer').value.trim()) $('#collabJoinDetails').open = true;
     $('#collabJoinHint').textContent = local ? 'This invitation points to this PC. If the server runs on another PC, replace the address above with its LAN address. Ask the host to run hostname -I.' : 'The room and access code stay the same when you correct the server address. Local-network servers need both PCs on the same network.';
   }
   function previewInvitation() {
     try {
       const code = $('#collabInvite').value.trim(), invite = IDECollab.parseInvitation(code);
       if (code !== previewCode) { previewCode = code; $('#collabJoinServer').value = invite.server || localStorage.getItem('ide.collab-server') || ''; $('#collabSamePC').checked = false; }
-      $('#collabJoinDetails').hidden = false; joinHint(); return invite;
-    } catch { $('#collabJoinDetails').hidden = true; return null; }
+      $('#collabJoinDetails').hidden = false; joinHint();
+      $('#collabInvitationPreview').textContent = invite.server ? 'Invitation includes server: ' + invite.server : $('#collabJoinServer').value ? 'Using your last server: ' + $('#collabJoinServer').value + '. Check connection options if your host uses a different server.' : 'Code recognized. Enter the server address from your host in connection options below.';
+      return invite;
+    } catch { $('#collabJoinDetails').hidden = true; $('#collabInvitationPreview').textContent = 'Paste the complete invitation from your host. It normally includes an address and a code.'; return null; }
   }
   function joiningInvitation() {
     const invite = previewInvitation(); if (!invite) throw Error('Paste a complete short invitation or an older IDE1 invitation from the host.');
@@ -230,23 +262,37 @@
   async function action(fn, requireName = true) {
     if (working) return; working = true;
     error(''); $('#collabCheckStatus').textContent = '';
-    for (const id of ['collabCreate', 'collabJoin', 'collabCheck', 'collabJoinCheck']) $('#' + id).disabled = true;
+    const controls = ['collabCreate', 'collabJoin', 'collabCheck', 'collabJoinCheck', 'collabBack', 'collabCreateTab', 'collabJoinTab', 'collabName', 'collabServer', 'collabMode', 'collabKey', 'collabInvite', 'collabJoinServer', 'collabSamePC', 'collabRecover'];
+    for (const id of controls) $('#' + id).disabled = true;
+    dialog.setAttribute('aria-busy', 'true');
     try {
       if (requireName && !$('#collabName').value.trim()) throw Error('Enter a display name.');
       localStorage.setItem('ide.collab-name', $('#collabName').value.trim()); await fn();
-    } catch (e) { error(e.message); }
-    finally { working = false; for (const id of ['collabCreate', 'collabJoin', 'collabCheck', 'collabJoinCheck']) $('#' + id).disabled = false; }
+    } catch (e) { error(e.message); if (!$('#collabJoinSection').hidden && !$('#collabJoinDetails').hidden) $('#collabJoinDetails').open = true; }
+    finally { working = false; for (const id of controls) $('#' + id).disabled = false; $('#collabName').disabled = !!session; dialog.removeAttribute('aria-busy'); }
   }
-  $('#collabMode').onchange = addressHint; $('#collabInvite').oninput = previewInvitation; $('#collabJoinServer').oninput = joinHint;
-  $('#collabCheck').onclick = () => action(() => checkConnection(creationAddress()), false);
+  $('#collabMode').onchange = invalidateConnection; $('#collabServer').oninput = invalidateConnection;
+  $('#collabInvite').oninput = () => { error(''); $('#collabCheckStatus').textContent = ''; previewInvitation(); }; $('#collabJoinServer').oninput = joinHint;
+  $('#collabBack').onclick = () => { if (!working) { hostStep(false); error(''); } };
+  $('#collabCheck').onclick = () => action(async () => {
+    const address = creationAddress(), mode = $('#collabMode').value;
+    const checked = await checkConnection(address);
+    if (creationAddress() !== address || $('#collabMode').value !== mode) throw Error('The address changed during the check. Check the current address again.');
+    checkedConnection = checked; hostStep(true);
+  }, false);
   $('#collabJoinCheck').onclick = () => action(() => checkConnection(joiningInvitation().server), false);
   $('#collabCreate').onclick = () => action(async () => {
     if (needApp()) throw Error('Use the desktop app to create a session.');
-    const address = creationAddress(); await checkConnection(address);
+    const address = creationAddress();
+    if (checkedConnection !== address) { await checkConnection(address); checkedConnection = address; hostStep(true); }
+    if (!$('#collabKey').value.trim()) throw Error('Paste the private creation key from server setup. Guests use Join a project with an invitation.');
     rememberDraft(); localStorage.setItem('ide.collab-server', address);
-    const result = await window.uno.createSession(address, { name: project.name, files: filesPayload(), circuit: project.circuit || { parts: [] } }, $('#collabKey').value);
-    $('#collabKey').value = ''; if (!result.ok) throw Error(result.error);
-    start({ server: address, room: result.room, token: result.keys.owner }, result.keys);
+    $('#collabCheckStatus').textContent = 'Creating your session… You can close this panel; creation continues in this app window.';
+    let result;
+    try { result = await window.uno.createSession(address, { name: project.name, files: filesPayload(), circuit: project.circuit || { parts: [] } }, $('#collabKey').value); }
+    finally { $('#collabKey').value = ''; $('#collabCheckStatus').textContent = ''; }
+    if (!result.ok) throw Error('Session creation was not confirmed. ' + result.error + ' Retry when you are ready; no automatic retry was sent.');
+    $('#collabCopyStatus').textContent = ''; start({ server: address, room: result.room, token: result.keys.owner }, result.keys);
   });
   $('#collabJoin').onclick = () => action(async () => {
     let invite = joiningInvitation(); await checkConnection(invite.server);
@@ -265,17 +311,28 @@
   $('#collabLeave').onclick = async () => { if (await askConfirm('Leave this session? A local copy of the code will stay open. Unsent edits are backed up locally.' + (session?.role === 'owner' ? ' Keep your owner recovery code if you want to reopen this session later.' : ''), 'Leave session')) leave(); };
   $('#collabRotate').onclick = async () => { if (await askConfirm('Replace both guest invitations? Current editors and viewers will be disconnected and need the new codes.', 'Replace invitations')) session?.send({ t: 'rotate' }); };
   $('#collabEnd').onclick = async () => { if (await askConfirm('End this session for everyone and delete its server copy? Each participant keeps their local draft.', 'End session')) session?.send({ t: 'end' }); };
-  dialog.querySelectorAll('[data-copy]').forEach(button => { button.onclick = async () => {
-    const field = $('#' + button.dataset.copy);
+  async function copyInvitation(target, primary = false) {
+    const field = $('#' + target);
+    if (!field.value || !session) { error('No invitation is available. The owner can replace guest invitations under Manage this session.'); return; }
     const value = field.value.startsWith('IDE2.') ? session.server + '\n' + field.value : field.value;
     try {
       if (window.uno?.copyText) { const result = await window.uno.copyText(value); if (!result.ok) throw Error(result.error); }
       else await navigator.clipboard.writeText(value);
       flash('Copied');
-    } catch { field.focus(); field.select(); error('Press Ctrl+C to copy the selected code. Send the server address too.'); }
-  }; });
+      if (primary) $('#collabCopyStatus').textContent = 'Copied ' + $('#collabInviteRole').value + ' invitation with its server address. Send it to your guest.';
+    } catch { for (let parent = field.parentElement; parent && parent !== dialog; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true; field.focus(); field.select(); error('Press Ctrl+C to copy the selected code. Send the server address too.'); }
+  }
+  dialog.querySelectorAll('[data-copy]').forEach(button => { button.onclick = () => copyInvitation(button.dataset.copy); });
+  $('#collabCopyInvite').onclick = () => copyInvitation($('#collabInviteRole').value === 'viewer' ? 'collabViewerCode' : 'collabEditorCode', true);
+  $('#collabInviteRole').onchange = () => { $('#collabCopyStatus').textContent = ''; render(); };
   $('#shareProject').onclick = () => { render(); error(''); if (!dialog.open) dialog.showModal(); };
   $('#collabClose').onclick = () => dialog.close();
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.target.type === 'checkbox' || session || working) return;
+    event.preventDefault();
+    if (!$('#collabJoinSection').hidden) $('#collabJoin').click();
+    else if ($('#collabHostProject').hidden) $('#collabCheck').click(); else $('#collabCreate').click();
+  });
   dialog.querySelectorAll('[data-shared-view]').forEach(button => { button.onclick = () => {
     const view = button.dataset.sharedView; dialog.close();
     if (view === 'proj') openVisualization();

@@ -8,10 +8,10 @@ This setup supports **Ubuntu, Debian, Fedora and Linux Mint**. Windows and Linux
 
 1. Download and extract the whole [Linux server ZIP](https://github.com/misterlikyy/Homebrew_IDE/releases/download/latest/IDE-beta-collaboration-server-linux.zip).
 2. Open a terminal in the extracted folder containing `compose.yaml`, `Dockerfile` and `setup-server.sh`.
-3. Run `bash setup-server.sh` and choose **1** for your local network. It installs missing dependencies, generates a private creation key, and waits for the server to respond. It asks for sudo when needed.
+3. Run `bash server.sh`. First launch starts setup; choose **1** for your local network. It installs missing dependencies, generates a private creation key, and waits for the server to respond. It asks for sudo when needed. The direct `bash setup-server.sh` command still works.
 4. Wait for **Server is running and responding**. Setup saves public connection details in `CONNECT.txt`. Keep the creation key private.
-5. In IDE-beta → **Share project**, choose **PCs on the same network** and enter the **Address for all PCs**, including on the host PC. Choose **Check server**, enter the creation key and a display name, then choose **Share this project**.
-6. Send an editor or viewer invitation to the people joining. They choose **Share project → Join a project**, paste the invitation, check the displayed server address and join. They do not need the server creation key.
+5. In IDE-beta → **Share project → Host a project**, enter your name and the **Address for all PCs**, including on the host PC. Choose **Continue**, enter the private creation key, then **Share this project**.
+6. Choose **Editor** or **Viewer**, then **Copy invitation**. Send everything copied. Guests choose **Share project → Join a project**, paste everything, then **Join project**. The app checks the connection automatically; guests do not need server setup or the creation key.
 
 Both PCs must be on the same local network for option 1. Opening the server address in a guest PC’s browser shows a friendly server page on new packages. `/health` works on older packages too.
 
@@ -32,10 +32,13 @@ The updater downloads the current server ZIP, backs up the previous packaged fil
 **Older package without that command?** Run this on the Linux server. Replace the example folder path if yours is different:
 
 ```sh
-bash <(curl -fsSL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh) "$HOME/Desktop/ide server"
+curl -fL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh -o /tmp/ide-beta-update.sh
+bash /tmp/ide-beta-update.sh "$HOME/Desktop/ide server"
 ```
 
 The target folder must already contain `compose.yaml` and `.env`. This needs `curl`, `unzip`, and your existing Docker installation. Save important work locally before the container rebuild, which briefly disconnects clients. After updating, `bash server.sh status` reports the server version and hardware-sharing support; the app reconnects automatically.
+
+Already inside your existing server folder? Use `bash /tmp/ide-beta-update.sh "$PWD"` as the second command. Do not copy the example Desktop path if your server lives elsewhere. Quotes keep folder names containing spaces intact. The updated menu prints these recovery commands if one of its helpers is missing.
 
 If **Share my Arduino** cannot be enabled, check **Check Arduino sharing support** in the app. An older server can pass `/health` while lacking the hardware-sharing feature. Re-running an old setup script alone does not download newer server code. A disconnected session also disables the control until it reconnects.
 
