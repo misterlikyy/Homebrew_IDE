@@ -195,6 +195,12 @@ app.whenReady().then(async () => {
     finishCopy({ ok: true }); await wait(60);
     if (await editor.webContents.executeJavaScript("$('#collabCopyStatus').textContent")) throw Error('A stale clipboard result labelled an editor invitation as viewer access');
     if (copied !== address.replace('127.0.0.0', '127.0.0.1') + '\n' + editorCode) throw Error('Clipboard did not capture the requested editor invitation');
+    finishCopy = null;
+    await editor.webContents.executeJavaScript("$('#collabInviteRole').value = 'editor'; $('#collabInviteRole').dispatchEvent(new Event('change')); $('#collabCopyInvite').click(); $('#collabInviteRole').value = 'viewer'; $('#collabInviteRole').dispatchEvent(new Event('change'));");
+    for (let i = 0; i < 50 && !finishCopy; i++) await wait(10);
+    if (!finishCopy) throw Error('Delayed failing clipboard write was not requested');
+    finishCopy({ ok: false, error: 'Clipboard unavailable' }); await wait(60);
+    if (await editor.webContents.executeJavaScript("$('#collabError').textContent.includes('Ctrl+C') || $('#collabAdvancedInvites').open")) throw Error('A stale clipboard failure offered the wrong permission credential');
     ipcMain.removeHandler('clipboard:write'); ipcMain.handle('clipboard:write', (_, text) => { copied = text; return { ok: true }; });
     const viewerCode = await editor.webContents.executeJavaScript("$('#collabFullViewer').value");
     async function joinWindow(code, name) {
@@ -236,8 +242,20 @@ app.whenReady().then(async () => {
         $('#collabInvite').dispatchEvent(new Event('input'));
         $('#collabJoinServer').value = ${JSON.stringify(address + '/health')};
         $('#collabSamePC').checked = true;
+        if (${JSON.stringify(code.startsWith('IDE2.'))}) {
+          window.originalGuestDisconnect = disconnect;
+          disconnect = async () => { await originalGuestDisconnect(); $('#code').value += '\\n// guest work during connection'; onEdit(); };
+        }
         $('#collabJoin').click();
       `);
+      if (code.startsWith('IDE2.')) {
+        await until(win, "!ideCollaboration.active && $('#collabError').textContent.includes('workspace changed')");
+        await win.webContents.executeJavaScript(`
+          const retry = IDECollab.parseInvitation($('#collabInvite').value);
+          if (!retry.shortCode || !$('#code').value.includes('guest work during connection')) throw Error('Deferred joining lost the short invitation or newer guest work');
+          disconnect = originalGuestDisconnect; $('#collabSamePC').checked = true; $('#collabJoin').click();
+        `);
+      }
       await until(win, 'ideCollaboration.session?.status === "connected"');
       return win;
     }

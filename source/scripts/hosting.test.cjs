@@ -127,6 +127,20 @@ test('Incomplete first installation requests the full package instead of an unus
   });
 });
 
+test('Configured server missing Compose restores into the original folder instead of starting over', t => {
+  const f = serverHarness(t);
+  fs.unlinkSync(path.join(f.hosting, 'compose.yaml'));
+  fs.unlinkSync(path.join(f.hosting, 'update-server.sh'));
+  for (const action of ['status', 'update']) assert.throws(() => f.run('server.sh', action), error => {
+    const output = error.stderr.toString();
+    assert.match(output, /restore.*original.*folder/i);
+    assert.match(output, /keep.*\.env/i);
+    assert.doesNotMatch(output, /first installation/);
+    return true;
+  });
+  assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);
+});
+
 async function updateArchive(f, extra = []) {
   const zip = require('archiver')('zip'), file = path.join(f.directory, 'server.zip'), stream = fs.createWriteStream(file);
   const closed = new Promise((resolve, reject) => { stream.on('close', resolve); stream.on('error', reject); zip.on('error', reject); });

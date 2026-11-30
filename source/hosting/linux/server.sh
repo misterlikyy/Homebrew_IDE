@@ -2,10 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 missing_helper() {
-  if [ ! -f .env ] || [ ! -f compose.yaml ]; then
+  if [ ! -f .env ]; then
     printf 'Server package is missing %s. This first installation is incomplete.\n' "$1" >&2
     echo 'Download and extract the whole Linux server ZIP, then run bash server.sh in its extracted folder.' >&2
     echo 'Download: https://github.com/misterlikyy/Homebrew_IDE/releases/download/latest/IDE-beta-collaboration-server-linux.zip' >&2
+    exit 1
+  fi
+  if [ ! -f compose.yaml ]; then
+    printf 'Server package is missing %s and compose.yaml. Your existing settings were found.\n' "$1" >&2
+    echo 'Restore the whole server ZIP into this original server folder; keep .env and the same folder name to preserve project volumes.' >&2
+    echo 'Then run bash server.sh start here. Do not start setup in a second folder.' >&2
     exit 1
   fi
   printf 'Server package is missing %s. Update this existing folder; keep .env and project volumes.\n' "$1" >&2
@@ -19,6 +25,7 @@ run_helper() {
   if [ ! -f "$helper" ]; then missing_helper "$helper"; fi
   exec bash "./$helper" "$@"
 }
+if [ -f .env ] && [ ! -f compose.yaml ]; then missing_helper compose.yaml; fi
 if [ ! -f prerequisites.sh ]; then missing_helper prerequisites.sh; fi
 . ./prerequisites.sh
 compose_start() {

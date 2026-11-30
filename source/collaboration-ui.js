@@ -193,7 +193,7 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
   function deferOpening(invite, ownerKeys = {}) {
     pendingOwner = ownerKeys.owner ? { invite, keys: ownerKeys } : null;
     showSetupTab(false); previewCode = '';
-    $('#collabInvite').value = IDECollab.invitation(invite.server, invite.room, invite.token); previewInvitation();
+    $('#collabInvite').value = /^[A-Za-z0-9_-]{22}$/.test(invite.token) ? invite.server + '\nIDE2.' + invite.token : IDECollab.invitation(invite.server, invite.room, invite.token); previewInvitation();
     error('Your workspace changed while connecting. Your newer work stays open. The created or requested session invitation is ready under Join a project; join when you want to switch.');
   }
   function start(invite, ownerKeys = {}, isJoin = false, stamp = workspaceStamp()) {
@@ -345,7 +345,7 @@ bash /tmp/ide-beta-update.sh "$PWD"</pre><p>The app reconnects after the update.
       else await navigator.clipboard.writeText(value);
       flash('Copied');
       if (primary && version === copyVersion && session === current && $('#collabInviteRole').value === role) $('#collabCopyStatus').textContent = 'Copied ' + role + ' invitation with its server address. Send it to your guest.';
-    } catch { for (let parent = field.parentElement; parent && parent !== dialog; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true; field.focus(); field.select(); error('Press Ctrl+C to copy the selected code. Send the server address too.'); }
+    } catch { if (version !== copyVersion || session !== current || (primary && $('#collabInviteRole').value !== role)) return; for (let parent = field.parentElement; parent && parent !== dialog; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true; field.focus(); field.select(); error('Press Ctrl+C to copy the selected code. Send the server address too.'); }
   }
   dialog.querySelectorAll('[data-copy]').forEach(button => { button.onclick = () => copyInvitation(button.dataset.copy); });
   $('#collabCopyInvite').onclick = () => copyInvitation($('#collabInviteRole').value === 'viewer' ? 'collabViewerCode' : 'collabEditorCode', true);
