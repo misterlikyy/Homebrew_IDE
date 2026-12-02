@@ -64,10 +64,14 @@ function writeSketch(files) {
   let primary = list.findIndex(f => /^main\.ino$/i.test(f.name));
   if (primary < 0) primary = list.findIndex(f => /\.ino$/i.test(f.name));
   if (primary < 0) return null;
+  validateProject({ format: 'ide-beta-project', version: 1, files: list });
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'ide-build-'));
-  const dir = path.join(parent, 'uno_bench_sketch');
+  const otherNames = new Set(list.filter((file, i) => i !== primary).map(file => path.basename(file.name).toLowerCase()));
+  let sketchName = 'uno_bench_sketch', suffix = 1;
+  while (otherNames.has(sketchName + '.ino')) sketchName = 'uno_bench_sketch_' + suffix++;
+  const dir = path.join(parent, sketchName);
   fs.mkdirSync(dir);
-  list.forEach((f, i) => fs.writeFileSync(path.join(dir, i === primary ? 'uno_bench_sketch.ino' : path.basename(f.name)), f.text));
+  list.forEach((f, i) => fs.writeFileSync(path.join(dir, i === primary ? sketchName + '.ino' : path.basename(f.name)), f.text));
   return dir;
 }
 
@@ -325,14 +329,17 @@ ipcMain.handle('cli:compile', async (e, files, fqbn) => {
   const send = l => e.sender.send('cli:output', l);
   fqbn = fqbn || 'arduino:avr:uno';
   const need = await needTools(fqbn); if (need) return need;
-  const dir = writeSketch(files);
-  if (!dir) return { ok: false, error: 'The project needs a .ino file.' };
+  let dir;
   try {
+    dir = writeSketch(files);
+    if (!dir) return { ok: false, error: 'The project needs a .ino file.' };
     send('Compiling…');
     const r = await run(['compile', '--warnings', 'more', '--fqbn', fqbn, dir], send);
     return r.code === 0 ? { ok: true } : { ok: false, error: 'Build failed. See Problems for the details.' };
+  } catch (error) {
+    return { ok: false, error: error.message };
   } finally {
-    fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+    if (dir) fs.rmSync(path.dirname(dir), { recursive: true, force: true });
   }
 });
 

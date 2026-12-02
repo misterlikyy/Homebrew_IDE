@@ -40,7 +40,7 @@ function harness(t, mode = 'ok') {
   fs.writeFileSync(tool, ''); fs.writeFileSync(path.join(directory, 'etc', 'avrdude.conf'), '');
   const target = path.join(directory, 'existing.hex');
   fs.writeFileSync(target, 'keep this backup');
-  const handlers = {}, calls = [], temporary = [], messages = [];
+  const handlers = {}, calls = [], temporary = [], messages = [], sketches = [];
   let unblock;
   const app = { getPath: () => directory, setPath() {}, whenReady: () => ({ then() {} }), on() {} };
   const electron = { app, ipcMain: { handle: (name, handler) => { handlers[name] = handler; }, on() {} },
@@ -56,6 +56,10 @@ function harness(t, mode = 'ok') {
       else if (args[0] === 'core') output = 'arduino:avr 1.8.8';
       else if (args[0] === 'board' && args[1] === 'list') output = JSON.stringify({ detected_ports: [{ port: { protocol: 'serial', address: 'COM7' }, matching_boards: [{ name: 'Uno' }] }] });
       else if (args[0] === 'board' && args[1] === 'details') output = `tools.avrdude.path=${directory}\nbuild.mcu=atmega328p\nupload.protocol=arduino`;
+      else if (args[0] === 'compile') {
+        const folder = args.at(-1);
+        sketches.push({ folder, files: Object.fromEntries(fs.readdirSync(folder).map(name => [name, fs.readFileSync(path.join(folder, name), 'utf8')])) });
+      }
       else if (command === tool) {
         temporary.push(options.cwd);
         if (mode === 'failure') { code = 1; output = 'programmer is not responding'; }
@@ -74,6 +78,7 @@ function harness(t, mode = 'ok') {
   });
   const event = { sender: { isDestroyed: () => false, send: (channel, line) => messages.push(line) } };
   return { read: fqbn => handlers['cli:readFirmware'](event, fqbn), upload: () => handlers['cli:upload'](event, [], 'arduino:avr:uno'),
+    compile: files => handlers['cli:compile'](event, files, 'arduino:avr:uno'), sketches,
     target, calls, temporary, messages, unblock: () => unblock() };
 }
 
@@ -106,4 +111,33 @@ test('Unsupported boards and overlapping read/upload operations never touch the 
   assert.match((await h.upload()).error, /Another board operation/);
   h.unblock();
   assert.equal((await pending).ok, true);
+});
+
+test('Build staging preserves sketches whose names match internal temporary names', async t => {
+  const h = harness(t);
+  const files = [
+    { name: 'main.ino', text: 'void setup() {}\nvoid loop() {}\n' },
+    { name: 'uno_bench_sketch.ino', text: 'void helper() {}\n' },
+    { name: 'UNO_BENCH_SKETCH_1.ino', text: 'void otherHelper() {}\n' }
+  ];
+  assert.equal((await h.compile(files)).ok, true);
+  const staged = h.sketches[0];
+  assert.equal(Object.keys(staged.files).length, files.length);
+  for (const file of files) assert.ok(Object.values(staged.files).includes(file.text), file.name + ' was lost during staging');
+  assert.equal(staged.files[path.basename(staged.folder) + '.ino'], files[0].text);
+  assert.equal(staged.files['uno_bench_sketch.ino'], files[1].text);
+  assert.equal(staged.files['UNO_BENCH_SKETCH_1.ino'], files[2].text);
+  assert.equal(fs.existsSync(path.dirname(staged.folder)), false, 'Temporary sketch must be removed after compiling');
+});
+
+test('Build refuses older projects with case-only duplicate files before staging or compiling', async t => {
+  const h = harness(t);
+  const result = await h.compile([
+    { name: 'main.ino', text: 'void setup() {}\nvoid loop() {}' },
+    { name: 'Helpers.h', text: '// first header' },
+    { name: 'helpers.h', text: '// a different header' }
+  ]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /duplicate file/i);
+  assert.equal(h.sketches.length, 0);
 });

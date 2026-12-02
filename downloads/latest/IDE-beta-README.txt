@@ -2,6 +2,8 @@ IDE-beta — Windows and Linux
 
 Extract the ZIP and run IDE-beta.exe.
 
+Beta 18 fixes file and build bugs: creating or renaming files now rejects capitalization-only duplicates while still allowing you to change a file's capitalization. Older projects with duplicate names are rejected before build staging can overwrite a file. Temporary build names cannot overwrite real project sketches, and compiler problems point to the correct original file when an internal build name changes. Your editor sketch is left unchanged during build and upload.
+
 Beta 17 makes sharing easier: Host a project guides you through the server check and creation key; guests paste an invitation and choose Join project. Checks run automatically. Choose Editor or Viewer and use one Copy invitation action. Connection details, owner recovery and session management stay available below the main workflow. Slow requests lock navigation and duplicate actions; failed joins keep your workspace unchanged.
 
 Server setup: extract the Linux server ZIP and run bash server.sh. First launch starts setup; later launches open the menu. Update in the existing server folder with bash server.sh update. Missing helpers show a bootstrap recovery command. Updates preserve .env and Docker project volumes. Updating the app alone does not update the server. Existing working servers remain compatible; update the server for the new menu and instructions.

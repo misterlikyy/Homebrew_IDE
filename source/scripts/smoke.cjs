@@ -55,6 +55,21 @@ app.whenReady().then(async () => {
       })()
     `);
     if (JSON.parse(fs.readFileSync(bundle, 'utf8')).open.length !== 2) throw new Error('Project did not save both files');
+    await editor.webContents.executeJavaScript(`
+      if (!createFile('Helpers.h', '// keep this header')) throw Error('Could not create the file-name regression fixture');
+      if (createFile('helpers.h', '// duplicate')) throw Error('Case-only duplicate file names are accepted and prevent saving');
+      createFile('other.h', '// distinct header');
+      renameFile('other.h'); const rename = $('#files input'); rename.value = 'HELPERS.h'; rename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      if (!fileOf('other.h') || project.files.filter(file => file.name.toLowerCase() === 'helpers.h').length !== 1) throw Error('Rename allowed a case-only duplicate');
+      renameFile('Helpers.h'); const ownRename = $('#files input'); ownRename.value = 'helpers.h'; ownRename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      if (!fileOf('helpers.h')) throw Error('Renaming the same file with different capitalization should work');
+      project.files = project.files.filter(file => !['helpers.h', 'other.h'].includes(file.name)); project.open = project.open.filter(name => fileOf(name)); project.active = 'main.ino'; renderTabs(); renderExplorer(); loadEditor();
+      createFile('uno_bench_sketch.ino', '// a real project file');
+      const actual = parseProblems('uno_bench_sketch.ino:4:2: error: helper failed');
+      const staged = parseProblems('uno_bench_sketch_1.ino:7:3: error: main failed');
+      if (actual[0]?.file !== 'uno_bench_sketch.ino' || staged[0]?.file !== 'main.ino') throw Error('Compiler problems point to the wrong sketch file');
+      project.files = project.files.filter(file => file.name !== 'uno_bench_sketch.ino'); project.open = project.open.filter(name => fileOf(name)); project.active = 'main.ino'; renderTabs(); renderExplorer(); loadEditor(); saveProject();
+    `);
     await editor.webContents.executeJavaScript('openVisualization()');
     await wait(200);
     const visual = BrowserWindow.getAllWindows().find(win => win !== editor);
