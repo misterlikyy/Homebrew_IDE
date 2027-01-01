@@ -2,7 +2,7 @@
 
 A desktop IDE for the **Arduino Uno** on Windows and Linux. Write and upload sketches, see your circuit, watch the board live, and work on a project together.
 
-![The Visualization window with an Arduino Uno and a part wired to it](docs/visualization.png)
+![The Code page with an Arduino sketch open](docs/code.png)
 
 ## Download
 
