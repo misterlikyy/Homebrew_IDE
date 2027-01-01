@@ -311,10 +311,25 @@ fn profile_folder() -> PathBuf {
     named.or_else(|| std::env::home_dir().map(|home| home.join(if cfg!(windows) { "AppData/Roaming" } else { ".config" }))).unwrap_or_default().join("ide-alpha")
 }
 
+/// For problems before any window can open.
+#[cfg(windows)]
+fn explain(message: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(message).as_ptr(), wide("IDE-beta").as_ptr(), MB_ICONERROR) };
+}
+
 fn main() {
     // With NVIDIA's own driver, WebKitGTK shows an empty window unless this is off.
     #[cfg(target_os = "linux")]
     if Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() { unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") } }
+
+    #[cfg(windows)]
+    if tauri::webview_version().is_err() {
+        explain("IDE-beta needs Microsoft Edge WebView2, which is missing on this computer. Install the Evergreen version from the page that opens now, then start IDE-beta again.");
+        let _ = open::that_detached("https://developer.microsoft.com/microsoft-edge/webview2/");
+        std::process::exit(1);
+    }
 
     let finishing = std::env::var_os(update::TARGET).map(PathBuf::from);
     let profile = profile_folder();
