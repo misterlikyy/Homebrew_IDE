@@ -31,3 +31,14 @@ Follow [Testing Beta 21 on the real computers](pc-test.md).
 - [ ] Real Arduino Uno: connect, build, upload, live readings, firmware backup, reconnect after unplugging (Windows and Linux).
 - [ ] Minimised window keeps receiving data (Windows and Linux).
 - [ ] A look through the app on both computers.
+
+### Windows PC, 1 January 2027
+
+Build from run 53198608629, interface build `2027010202`, empty profile, no Arduino.
+
+- Passed: every menu opens; all five views in dark and light theme, in a big and a small window. Looked at on their own, not side by side with Beta 20.
+- Passed: a new project and an edit are still there after closing and reopening the app.
+- Passed: Set Up Upload Tools installed arduino-cli and Uno support 1.8.8 into an empty folder.
+- Passed: the example sketch builds and shows its size (5654 bytes, 17%).
+- **Failed:** open the Visualization window, then close the main window. The Visualization window stays open, empty and dark, instead of closing too (2 of 2 tries). Its own close button still works. The page calls `window.close()` (`source/index.html`, message `bye`), which ends the page in WebView2 but leaves the app window. **File → Close Window** makes the same call and was not tried.
+- Not tested: everything that needs the Arduino, and a minimised window receiving data.

@@ -55,9 +55,15 @@ Use the same command to open it again, so it finds the same test project.
 On Windows, in a PowerShell window used only for this test:
 
 ```powershell
-$env:APPDATA = (New-Item -ItemType Directory -Force "$env:TEMP\ide-beta21-test").FullName
+$test = (New-Item -ItemType Directory -Force "$env:TEMP\ide-beta21-test").FullName
+$env:APPDATA = $test
+$env:ARDUINO_DIRECTORIES_DATA = "$test\Arduino15"
+$env:ARDUINO_DIRECTORIES_DOWNLOADS = "$test\Arduino15\staging"
+$env:ARDUINO_DIRECTORIES_USER = "$test\Arduino"
 .\IDE-beta.exe
 ```
+
+The `ARDUINO_DIRECTORIES_` lines keep the upload tools out of the folder shared with the Arduino IDE. Without them, Uno support that is already installed there is found and its download is not tested.
 
 The app must open with no projects. If the owner's own projects are there, it is using the real profile: close it and stop. **Help → About IDE-beta** must show interface build `2027010202`.
 
