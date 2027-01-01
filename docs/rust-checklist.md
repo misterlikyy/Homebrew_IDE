@@ -26,6 +26,8 @@ Every function of Beta 20 and how the Rust app is checked for it. Unless noted, 
 
 ## Needs a person
 
+Follow [Testing Beta 21 on the real computers](pc-test.md).
+
 - [ ] Real Arduino Uno: connect, build, upload, live readings, firmware backup, reconnect after unplugging (Windows and Linux).
 - [ ] Minimised window keeps receiving data (Windows and Linux).
 - [ ] A look through the app on both computers.
