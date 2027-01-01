@@ -2,6 +2,8 @@ IDE-beta — Windows and Linux
 
 Extract the ZIP and run IDE-beta.exe.
 
+Beta 19 fixes live views, compiler errors and generated code, and tidies the interface. Dashboard steps open on the first click while data is arriving. Serial Monitor opens at the newest line and no longer grows without limit. Compiler messages are kept whole, upload errors point at the right line, and errors inside libraries no longer move your cursor. Insert pin code always writes valid names. Commented-out Serial.begin() and loop() lines are ignored when automatic pin readings are added. Linked windows recover their board connection after the PC sleeps. Failed connections and file saves now show a message. Monitor and Log fill the window, the whole board fits on screen, and empty views explain what they show.
+
 Beta 18 fixes file and build bugs: creating or renaming files now rejects capitalization-only duplicates while still allowing you to change a file's capitalization. Older projects with duplicate names are rejected before build staging can overwrite a file. Temporary build names cannot overwrite real project sketches, and compiler problems point to the correct original file when an internal build name changes. Your editor sketch is left unchanged during build and upload.
 
 Beta 17 makes sharing easier: Host a project guides you through the server check and creation key; guests paste an invitation and choose Join project. Checks run automatically. Choose Editor or Viewer and use one Copy invitation action. Connection details, owner recovery and session management stay available below the main workflow. Slow requests lock navigation and duplicate actions; failed joins keep your workspace unchanged.

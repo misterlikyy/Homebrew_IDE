@@ -70,6 +70,55 @@ app.whenReady().then(async () => {
       if (actual[0]?.file !== 'uno_bench_sketch.ino' || staged[0]?.file !== 'main.ino') throw Error('Compiler problems point to the wrong sketch file');
       project.files = project.files.filter(file => file.name !== 'uno_bench_sketch.ino'); project.open = project.open.filter(name => fileOf(name)); project.active = 'main.ino'; renderTabs(); renderExplorer(); loadEditor(); saveProject();
     `);
+    const editorFailures = await editor.webContents.executeJavaScript(`
+      (async () => {
+        const failures = [], check = (name, ok) => { if (!ok) failures.push(name); };
+        const saved = JSON.stringify(project), ta = $('#code');
+        const edit = text => { project.files[0].text = text; project.active = project.files[0].name; loadEditor(); ta.focus(); };
+        const shownView = currentView; show('code');
+
+        project.circuit = { parts: [] };
+        applySpec({ parts: Object.keys(PARTS).map(type => ({ type, pins: Object.fromEntries(PARTS[type].terms.filter(t => !t[2].startsWith('i2c:')).map(t => [t[0], 'D2'])) })) }, true);
+        insertStarterCode();
+        const pins = project.files[0].text.split('\\n').filter(line => line.startsWith('const int '));
+        check('Insert pin code writes valid C++ names', pins.length > 50 && pins.every(line => /^const int [A-Za-z_]\\w* = (A?\\d+);$/.test(line)));
+
+        const commented = autoPinUpload([{ name: 'main.ino', text: 'void setup() {\\n  // Serial.begin(115200);\\n}\\n// void loop() {\\nvoid loop() {\\n}\\n' }]);
+        check('A commented-out Serial.begin() does not count', commented.ok && /^void setup\\(\\) \\{ Serial\\.begin\\(/m.test((commented.files?.[0].text || "")));
+        check('The reporter goes into the real loop()', /^void loop\\(\\) \\{ \\w+\\(\\);/m.test((commented.files?.[0].text || "")));
+        const main = primaryName(), shifted = autoPinUpload([{ name: main, text: 'void setup() {}\\nvoid loop() {\\n  oops;\\n}\\n' }]);
+        const builtLine = shifted.files[0].text.split('\\n').findIndex(line => line.includes('oops')) + 1;
+        check('Upload errors point at the editor line', parseProblems(main + ':' + builtLine + ':3: error: oops', shifted.lineShift)[0].line === 3);
+
+        edit('one;\\ntwo;\\nthree;\\n'); goTo(main, 1, 1); goTo('Servo.h', 3, 1);
+        check('A library error leaves the editor where it is', caretLine() === 1);
+        edit('digitalW(13, HIGH);'); ta.setSelectionRange(8, 8); acOpen(true); acAccept();
+        check('Completion keeps existing brackets', ta.value === 'digitalWrite(13, HIGH);');
+        edit('aa;\\nbb;\\n'); ta.setSelectionRange(0, 4); toggleComment();
+        check('Commenting a full line leaves the next one alone', ta.value === '// aa;\\nbb;\\n');
+
+        resetView(); monNew('Long step'); for (let i = 0; i < 1500; i++) monLine('line ' + i);
+        check('The monitor keeps a bounded number of lines', $('#mon').querySelectorAll('.ln').length <= 500);
+        show('mon'); check('The monitor opens at the newest line', $('#mon').scrollTop > 0); $('#monClear').click();
+
+        onLine('STEP:1:Read:Reading'); const row = $('#steps li');
+        row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); onLine('data while the mouse is down');
+        check('Live data does not swallow a click on a step', row.isConnected);
+        row.click(); window.dispatchEvent(new PointerEvent('pointerup')); await sleep(50);
+        check('The clicked step opens', expanded.has(1) && $('#steps li').getAttribute('aria-expanded') === 'true' && $('#steps').textContent.includes('data while the mouse is down'));
+        expanded.clear(); resetView();
+
+        addPeer({ from: '77', name: 'Other', conn: { connected: true, label: 'Uno' } }); dropPeer('77', true);
+        let asked = false; const send = bus.postMessage; bus.postMessage = message => { asked ||= message.to === '77' && message.t === 'hello'; };
+        onBus({ t: 'beat', from: '77', name: 'Other' }); bus.postMessage = send; dropPeer('77');
+        check('A returning window is asked for its connection', asked);
+
+        for (const key of Object.keys(project)) delete project[key];
+        Object.assign(project, JSON.parse(saved)); renderTabs(); renderExplorer(); loadEditor(); queueLint(); show(shownView); saveProject();
+        return failures;
+      })()
+    `);
+    if (editorFailures.length) throw new Error('Editor and live view checks failed:\n- ' + editorFailures.join('\n- '));
     await editor.webContents.executeJavaScript('openVisualization()');
     await wait(200);
     const visual = BrowserWindow.getAllWindows().find(win => win !== editor);

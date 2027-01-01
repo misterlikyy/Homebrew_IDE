@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { readCommand, validateHex } = require('./firmware.cjs');
+const { lineReader } = require('./cli-output.cjs');
 const { serverUrl } = require('./collaboration/url.cjs');
 const { checkServer, resolveInvitation } = require('./collaboration/connection.cjs');
 const { validateProject: validateSharedProject } = require('./collaboration/model.cjs');
@@ -24,16 +25,16 @@ function run(args, onLine, command = cliCmd(), options = {}) {
     try { p = spawn(command, args, { windowsHide: true, cwd: options.cwd }); }
     catch (e) { return resolve({ code: -1, out: '', so: '', missing: true }); }
     p.on('error', e => resolve({ code: -1, out: '', so: '', missing: e.code === 'ENOENT' }));
-    const h = d => {
-      const t = d.toString(); out += t;
-      if (onLine) t.split(/\r?\n/).filter(Boolean).forEach(onLine);
-    };
-    p.stdout.on('data', d => { so += d.toString(); h(d); }); p.stderr.on('data', h);
+    const stdout = lineReader(onLine), stderr = lineReader(onLine);
+    const addOut = t => { so += t; out += t; }, addErr = t => { out += t; };
+    p.stdout.on('data', d => addOut(stdout.push(d))); p.stderr.on('data', d => addErr(stderr.push(d)));
     const timer = options.timeout ? setTimeout(() => { out += '\nBoard read timed out.'; p.kill(); }, options.timeout) : null;
     p.on('error', () => clearTimeout(timer));
-    p.on('close', code => { clearTimeout(timer); resolve({ code, out, so }); });
+    p.on('close', code => { clearTimeout(timer); addOut(stdout.end()); addErr(stderr.end()); resolve({ code, out, so }); });
   });
 }
+/* the window can be closed while a build or download is still running */
+const sendOutput = e => line => { if (!e.sender.isDestroyed()) e.sender.send('cli:output', line); };
 function parseJson(s) {
   try { return JSON.parse(s); } catch {}
   const a = s.search(/[\[{]/), b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
@@ -198,7 +199,8 @@ function createWindow(o) {
     width: sat ? 920 : 1280, height: sat ? 720 : 860, minWidth: sat ? 520 : 760, minHeight: sat ? 360 : 520,
     resizable: true, maximizable: true, minimizable: true,
     title: 'IDE-beta', autoHideMenuBar: true, backgroundColor: '#0A1426', icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+    // A minimised window still reads the board and feeds the windows linked to it.
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   };
   if (o.view === 'proj') Object.assign(opts, { width: 1360, height: 900, minWidth: 900, minHeight: 600 });
   const f = BrowserWindow.getFocusedWindow();
@@ -286,7 +288,7 @@ ipcMain.handle('cli:check', async () => {
 
 /* downloads arduino-cli from arduino.cc when it is missing, then installs the Uno support */
 ipcMain.handle('cli:installCore', async e => {
-  const send = l => e.sender.send('cli:output', l);
+  const send = sendOutput(e);
   try {
     if ((await toolsState()) === 'cli') {
       const plat = process.platform;
@@ -326,7 +328,7 @@ ipcMain.handle('cli:installCore', async e => {
 });
 
 ipcMain.handle('cli:compile', async (e, files, fqbn) => {
-  const send = l => e.sender.send('cli:output', l);
+  const send = sendOutput(e);
   fqbn = fqbn || 'arduino:avr:uno';
   const need = await needTools(fqbn); if (need) return need;
   let dir;
@@ -375,7 +377,7 @@ ipcMain.handle('collab:create', async (event, address, project, key) => {
 let boardOperation = false;
 ipcMain.handle('cli:upload', async (e, files, fqbn) => {
   if (boardOperation) return { ok: false, error: 'Another board operation is running. Wait for it to finish.' };
-  const send = l => e.sender.send('cli:output', l);
+  const send = sendOutput(e);
   const win = BrowserWindow.fromWebContents(e.sender);
   fqbn = fqbn || 'arduino:avr:uno';
   boardOperation = true;
@@ -400,6 +402,8 @@ ipcMain.handle('cli:upload', async (e, files, fqbn) => {
     if (r.code !== 0) return { ok: false, error: uploadHint(r.out) };
     lastPortName = r.out.match(/New upload port:\s*([^\s(]+)/i)?.[1] || port;
     return { ok: true, port: lastPortName };
+  } catch (error) {
+    return { ok: false, error: error.message };
   } finally {
     boardOperation = false;
     if (dir) fs.rmSync(path.dirname(dir), { recursive: true, force: true });
@@ -411,7 +415,7 @@ ipcMain.handle('cli:readFirmware', async (e, fqbn) => {
   if ((fqbn || 'arduino:avr:uno') !== 'arduino:avr:uno') return { ok: false, error: 'Select Arduino Uno first. Firmware download currently supports the classic Uno (ATmega328P).' };
   boardOperation = true;
   let directory;
-  const send = line => { if (!e.sender.isDestroyed()) e.sender.send('cli:output', line); };
+  const send = sendOutput(e);
   try {
     const need = await needTools('arduino:avr:uno'); if (need) return need;
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -479,7 +483,7 @@ ipcMain.handle('pkg:installed', async () => {
   return { ok: true, cores: normCores(await jsonCmd(['core', 'list', '--format', 'json'])), libs: normInstalledLibs(await jsonCmd(['lib', 'list', '--format', 'json'])) };
 });
 async function pkgRun(e, kind, verb, key) {
-  const send = l => e.sender.send('cli:output', l);
+  const send = sendOutput(e);
   if ((await toolsState()) === 'cli') return TOOLS_MISSING;
   const r = await run([kind === 'core' ? 'core' : 'lib', verb, key], send);
   toolsOk = false;
@@ -494,7 +498,7 @@ ipcMain.handle('pkg:boards', async () => {
   return { ok: true, boards: arr.filter(b => b.fqbn).map(b => ({ name: b.name, fqbn: b.fqbn })) };
 });
 ipcMain.handle('pkg:urls', async (e, action, url) => {
-  const send = l => e.sender.send('cli:output', l);
+  const send = sendOutput(e);
   if ((await toolsState()) === 'cli') return TOOLS_MISSING;
   const key = 'board_manager.additional_urls', u = String(url || '').trim();
   if (action === 'add' && /^https?:\/\//.test(u)) { await run(['config', 'add', key, u]); send('Updating the list of boards…'); await run(['core', 'update-index'], send); indexed.core = true; }
@@ -505,7 +509,9 @@ ipcMain.handle('pkg:urls', async (e, action, url) => {
 
 ipcMain.handle('file:open', async e => {
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { filters: [{ name: 'Arduino files', extensions: ['ino', 'h', 'hpp', 'cpp', 'c'] }], properties: ['openFile'] });
-  return r.canceled ? null : { name: path.basename(r.filePaths[0]), text: fs.readFileSync(r.filePaths[0], 'utf8'), path: r.filePaths[0] };
+  if (r.canceled) return null;
+  try { return { name: path.basename(r.filePaths[0]), text: fs.readFileSync(r.filePaths[0], 'utf8'), path: r.filePaths[0] }; }
+  catch (error) { return { error: error.message }; }
 });
 function validateProject(value) {
   if (!value || value.format !== 'ide-beta-project' || value.version !== 1 ||
@@ -562,8 +568,9 @@ ipcMain.handle('project:save', async (e, value, existingPath, saveAs) => {
 });
 ipcMain.handle('file:save', async (e, text, name) => {
   const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: name || 'sketch.ino', filters: [{ name: 'Arduino files', extensions: ['ino', 'h', 'hpp', 'cpp', 'c'] }] });
-  if (!r.canceled) fs.writeFileSync(r.filePath, text);
-  return { ok: !r.canceled, path: r.filePath };
+  if (r.canceled) return { ok: false, cancelled: true };
+  try { fs.writeFileSync(r.filePath, text); return { ok: true, path: r.filePath }; }
+  catch (error) { return { ok: false, error: error.message }; }
 });
 ipcMain.handle('file:write', (e, p, text) => { try { fs.writeFileSync(p, text); return true; } catch { return false; } });
 ipcMain.on('edit:cmd', (e, c) => {          // Edit menu: act on the focused text box of the window that asked
