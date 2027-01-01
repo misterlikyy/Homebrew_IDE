@@ -15,7 +15,11 @@ const root = path.resolve(__dirname, '..'), windows = process.platform === 'win3
 const name = windows ? 'IDE-beta.exe' : 'IDE-beta-linux-x86_64.AppImage';
 const version = require('../package.json').version, oldVersion = '0.0.1-beta.1';
 const newest = path.join(root, 'dist', name), work = fs.mkdtempSync(path.join(os.tmpdir(), 'ide update check '));
-const target = path.join(work, 'My Arduino apps', name), inspectPort = 9377, profile = path.join(work, 'config', 'ide-alpha');
+const target = path.join(work, 'My Arduino apps', name), inspectPort = 9377;
+// Electron always uses the real settings folder on Windows, so there this check needs an unused computer.
+const realProfile = windows && from === 'electron';
+const config = realProfile ? process.env.APPDATA : path.join(work, 'config'), profile = path.join(config, 'ide-alpha');
+if (realProfile && (!process.env.CI || fs.existsSync(profile))) { console.error('On Windows this check would use your real IDE-beta settings, so it only runs on GitHub.'); process.exit(1); }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
@@ -68,7 +72,7 @@ async function waitFor(check, seconds, label) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(500)) { try { const value = await check(); if (value) return value; } catch {} }
   throw new Error('Timed out: ' + label);
 }
-const env = { ...process.env, XDG_CONFIG_HOME: path.join(work, 'config'), XDG_DATA_HOME: path.join(work, 'config'), APPDATA: path.join(work, 'config') };
+const env = { ...process.env, XDG_CONFIG_HOME: config, XDG_DATA_HOME: config, APPDATA: config };
 
 const older = {
   async electron(base, marker) {
