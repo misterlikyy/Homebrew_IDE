@@ -1,56 +1,86 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
+const { EventEmitter } = require('node:events');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { isNewer, readRelease, createUpdater, replaceFile } = require('../updater.cjs');
+const { installKind, relaunchAppImage, createUpdater } = require('../updater.cjs');
+const { problem } = require('./check-version.cjs');
 
-const bytes = Buffer.from('the new app'.repeat(500));
-const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const release = (version, asset = {}) => ({ body: 'IDE-beta ' + version + '\n\nBuilt from commit abc.', assets: [{ name: 'IDE-beta.exe', size: bytes.length, digest, browser_download_url: 'https://example.test/app', ...asset }] });
-function setup(t, feed, data = bytes, env) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ide-update-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const target = path.join(dir, 'IDE-beta.exe'), states = []; fs.writeFileSync(target, 'old');
-  const fetch = async url => url.includes('example') ? new Response(data) : Response.json(feed);
-  const updater = createUpdater({ platform: 'win32', env: env || { PORTABLE_EXECUTABLE_FILE: target }, version: '1.0.0-beta.19', dir: path.join(dir, 'updates'), fetch, onState: s => states.push(s.status) });
-  return { dir, target, updater, states };
+function setup({ kind = 'appimage', next = '2.0.0', answers = [], busy = false, fail, installFails } = {}) {
+  const calls = [], asked = [], engine = new EventEmitter();
+  engine.checkForUpdates = async () => { calls.push('check'); if (fail) throw new Error('offline'); return { isUpdateAvailable: !!next, updateInfo: { version: next } }; };
+  engine.downloadUpdate = async () => { calls.push('download'); };
+  engine.quitAndInstall = () => { calls.push('install'); if (installFails) engine.emit('error', new Error('cancelled')); };
+  const updater = createUpdater({ kind, engine, version: '1.0.0', isBusy: () => busy, openPage: () => calls.push('page'),
+    ask: async options => { asked.push(options); return answers.length ? answers.shift() : 1; } });
+  return { updater, calls, asked };
 }
 
-test('Versions are compared by number', () => {
-  assert.ok(isNewer('1.0.0-beta.100', '1.0.0-beta.19')); assert.ok(isNewer('1.0.0', '1.0.0-beta.19')); assert.ok(isNewer('1.0.1-beta.1', '1.0.0'));
-  for (const old of ['1.0.0-beta.19', '1.0.0-beta.9', 'nonsense']) assert.ok(!isNewer(old, '1.0.0-beta.19'));
+test('downloads and installs only after Restart now', async () => {
+  const s = setup({ answers: [0] });
+  assert.equal(await s.updater.check(), 'installing');
+  assert.deepEqual(s.calls, ['check', 'download', 'install']);
+  assert.equal(s.asked[0].defaultId, 1);
 });
-test('A release without a version is refused, and one without a checksum is not downloaded', () => {
-  assert.throws(() => readRelease({ body: 'Hello' }, 'win32'));
-  assert.equal(readRelease(release('1.0.0-beta.20', { digest: null }), 'win32').file, null);
+test('Later is respected until the user asks again, without a second download', async () => {
+  const s = setup();
+  assert.equal(await s.updater.check(), 'later');
+  await s.updater.check();
+  assert.equal(s.asked.length, 1);
+  await s.updater.check(true);
+  assert.equal(s.asked.length, 2);
+  assert.equal(s.calls.filter(c => c === 'download').length, 1);
+  assert.ok(!s.calls.includes('install'));
 });
-test('A newer app is downloaded and verified', async t => {
-  const { dir, updater, states } = setup(t, release('1.0.0-beta.20'));
-  await Promise.all([updater.check(), updater.check()]);
-  assert.deepEqual(updater.state, { status: 'ready', version: '1.0.0-beta.20' });
-  assert.equal(states.filter(s => s === 'checking').length, 1);
-  const files = fs.readdirSync(path.join(dir, 'updates')); assert.equal(files.length, 1);
-  assert.deepEqual(fs.readFileSync(path.join(dir, 'updates', files[0])), bytes);
+test('never installs during a board operation', async () => {
+  const s = setup({ answers: [0], busy: true });
+  assert.equal(await s.updater.check(), 'busy');
+  assert.ok(!s.calls.includes('install'));
 });
-test('Damaged, short and oversized downloads are thrown away', async t => {
-  for (const data of [Buffer.alloc(bytes.length), bytes.subarray(1), Buffer.concat([bytes, bytes])]) {
-    const { dir, updater } = setup(t, release('1.0.0-beta.20'), data);
-    assert.equal((await updater.check()).status, 'error');
-    assert.deepEqual(fs.readdirSync(path.join(dir, 'updates')), []);
-    await assert.rejects(updater.install());
+test('background checks are silent when offline or current; manual checks answer', async () => {
+  for (const options of [{ fail: true }, { next: null }]) {
+    const s = setup(options);
+    await s.updater.check(); assert.equal(s.asked.length, 0);
+    await s.updater.check(true); assert.equal(s.asked.length, 1);
   }
 });
-test('The same version is current, and installed packages are only told about an update', async t => {
-  assert.equal((await setup(t, release('1.0.0-beta.19')).updater.check()).status, 'current');
-  assert.equal((await setup(t, release('1.0.0-beta.20'), bytes, {}).updater.check()).status, 'manual');
+test('archive copies get the download page and a failed install offers it', async () => {
+  const archive = setup({ kind: 'manual', answers: [0] });
+  await archive.updater.check();
+  assert.deepEqual(archive.calls, ['check', 'page']);
+  const failed = setup({ kind: 'deb', answers: [0, 0], installFails: true });
+  assert.equal(await failed.updater.check(), 'failed');
+  assert.ok(failed.calls.includes('page'));
 });
-test('The app file is replaced only after the old app has closed', async t => {
-  const { dir, target } = setup(t); const source = path.join(dir, 'new'); fs.writeFileSync(source, 'new');
-  const old = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']);
-  const replaced = replaceFile(source, target, { pid: old.pid, pause: 20 });
-  await new Promise(resolve => setTimeout(resolve, 150)); assert.equal(fs.readFileSync(target, 'utf8'), 'old');
-  old.kill(); await replaced; assert.equal(fs.readFileSync(target, 'utf8'), 'new');
-  await assert.rejects(replaceFile(path.join(dir, 'missing'), target)); assert.equal(fs.readFileSync(target, 'utf8'), 'new');
+test('recognizes each Linux install', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ide-kind-'));
+  const at = (execPath, env = {}) => installKind({ env, execPath, resourcesPath: dir });
+  assert.equal(at('/opt/IDE-beta/ide-beta'), 'manual');
+  fs.writeFileSync(path.join(dir, 'package-type'), 'deb');
+  assert.equal(at('/opt/IDE-beta/ide-beta'), 'deb');
+  assert.equal(at('/home/me/ide-beta'), 'manual');
+  assert.equal(at('/tmp/.mount_x/ide-beta', { APPIMAGE: '/home/me/IDE.AppImage' }), 'appimage');
+  fs.rmSync(dir, { recursive: true });
+});
+test('the new AppImage starts only after the old process exits', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ide relaunch ')), app = path.join(dir, 'new app'), mark = path.join(dir, 'started');
+  fs.writeFileSync(app, '#!/bin/sh\necho "$APPIMAGE_EXTRACT_AND_RUN" > "$MARK"\n', { mode: 0o755 });
+  const old = spawn('sleep', ['30']);
+  const child = relaunchAppImage(app, { ...process.env, MARK: mark, APPDIR: '/tmp/appimage_extracted_1' }, old.pid);
+  await new Promise(r => setTimeout(r, 500));
+  assert.ok(!fs.existsSync(mark));
+  child.ref();
+  const done = new Promise(r => child.on('exit', r));
+  old.kill(); await done;
+  assert.equal(fs.readFileSync(mark, 'utf8').trim(), '1');
+  fs.rmSync(dir, { recursive: true });
+});
+test('release check requires a newer version but allows rebuilding the same commit', () => {
+  const sha = 'a'.repeat(40), notes = 'IDE-beta 1.0.0-beta.9\n\nBuilt from commit ' + sha + '.\n';
+  assert.match(problem('1.0.0-beta.9', 'b'.repeat(40), notes), /not newer/);
+  assert.equal(problem('1.0.0-beta.10', 'b'.repeat(40), notes), null);
+  assert.equal(problem('1.0.0-beta.9', sha, notes), null);
+  assert.equal(problem('1.0.0', sha, ''), null);
 });

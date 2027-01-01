@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { once, EventEmitter } = require('node:events');
+const { once } = require('node:events');
 const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const { StreamReader, Retry, chooseDevice, NativePort } = require('../serial-runtime.js');
@@ -97,17 +97,4 @@ test('Linux native serial driver reads and writes a real pseudo-terminal and reo
     child.stdin.write('read\n'); assert.equal(JSON.parse((await iterator.next()).value).received, 'ping\n');
     await backend.close(1, token); await backend.open(1, address, 115200, randomUUID()); await backend.close(1);
   } finally { if (backend) await backend.close(1); output.close(); child.kill(); await once(child, 'exit'); }
-});
-
-test('Releasing closes every board and refuses new connections until the app restarts', async () => {
-  let open = 0;
-  class Port extends EventEmitter {
-    open(done) { this.isOpen = true; open++; done(); }
-    close(done) { this.isOpen = false; open--; done(); this.emit('close'); }
-  }
-  const serial = new NativeSerial({ getPorts: async () => [{ address: 'a' }, { address: 'b' }], emit() {}, loadSerial: () => Port });
-  const token = '00000000-0000-0000-0000-000000000000';
-  await serial.open(1, 'a', 9600, token); await serial.open(2, 'b', 9600, token); assert.equal(open, 2);
-  await serial.release(); assert.equal(open, 0);
-  await assert.rejects(serial.open(1, 'a', 9600, token), /restarting/); assert.equal(open, 0);
 });

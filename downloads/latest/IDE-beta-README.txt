@@ -2,7 +2,7 @@ IDE-beta — Windows and Linux
 
 Extract the ZIP and run IDE-beta.exe.
 
-Beta 19 adds automatic updates. The Windows EXE and Linux AppImage download new versions in the background; click Update to beta … at the top to restart into one. Your project is kept. Help > Check for Updates looks straight away. DEB, RPM and archive installations open the download page instead.
+Beta 20 adds automatic updates to the Windows EXE. Like the Linux app since Beta 19, it downloads a new version in the background and asks before restarting. Keep the EXE in a folder you can write to. Help > Check for Updates looks straight away. Windows versions before Beta 20 need this download once.
 
 It also fixes live views, compiler errors and generated code, and tidies the interface. Dashboard steps open on the first click while data is arriving. Serial Monitor opens at the newest line and no longer grows without limit. Compiler messages are kept whole, upload errors point at the right line, and errors inside libraries no longer move your cursor. Insert pin code always writes valid names. Commented-out Serial.begin() and loop() lines are ignored when automatic pin readings are added. Linked windows recover their board connection after the PC sleeps. Failed connections and file saves now show a message. Monitor and Log fill the window, the whole board fits on screen, and empty views explain what they show.
 

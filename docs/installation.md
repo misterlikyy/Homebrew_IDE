@@ -6,12 +6,6 @@
 
 Run `IDE-beta.exe`, or extract the ZIP and run the EXE inside.
 
-## Updates
-
-From Beta 19, the Windows EXE and Linux AppImage update themselves. IDE-beta looks for a new version when it starts and every four hours, then downloads and verifies it in the background. Click **Update to beta …** at the top to restart into it. Your project is kept. **Help → Check for Updates** looks straight away.
-
-Keep the app in a folder you can write to, such as Documents or Downloads. DEB, RPM and archive installations show a button to the download page instead. Versions before Beta 19 need one manual download first.
-
 ## Ubuntu / Debian
 
 From the folder containing the downloaded DEB:
@@ -44,3 +38,16 @@ If FUSE 2 is unavailable, add `--appimage-extract-and-run` to the launch command
 **Linux serial access:** if connection or upload reports permission denied, follow [Arduino's port-access instructions](https://support.arduino.cc/hc/en-us/articles/360016495679-Fix-port-access-on-Linux).
 
 The Linux serial monitor opens the actual device path used for upload, such as `/dev/ttyUSB0`, and retries while the board restarts. Close other serial monitors that use the same board. The Dashboard updates when the sketch sends data; after a connection loss it labels retained readings as last received data.
+
+## App updates
+
+IDE-beta looks for updates shortly after it opens and every six hours. It downloads a new version in the background and asks before restarting. Save your project first. Choose **Help → Check for Updates** to check yourself.
+
+| App | How it updates |
+| --- | --- |
+| Windows EXE | Replaces itself. Keep it in a folder you can write to, such as Documents or Downloads |
+| AppImage | Replaces itself |
+| DEB and RPM | Ask for your system password |
+| tar.gz | Shows a link to the new download |
+
+Linux versions before `1.0.0-beta.19` and Windows versions before `1.0.0-beta.20` have no updater, so install the new one by hand once.

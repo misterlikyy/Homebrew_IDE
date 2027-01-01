@@ -1,6 +1,6 @@
 {
   "name": "ide-beta",
-  "version": "1.0.0-beta.19",
+  "version": "1.0.0-beta.20",
   "description": "Desktop dashboard for Arduino Uno",
   "main": "main.js",
   "scripts": {
@@ -23,7 +23,8 @@
   "devDependencies": {
     "electron": "^33.0.0",
     "electron-builder": "^25.0.0",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "semver": "^7.8.6"
   },
   "build": {
     "appId": "com.unobench.app",
@@ -41,6 +42,7 @@
       "firmware.cjs",
       "cli-output.cjs",
       "updater.cjs",
+      "portable-updater.cjs",
       "icon.png",
       "fonts/**/*",
       "native-serial.cjs",
@@ -56,6 +58,11 @@
       "unpackDirName": true
     },
     "linux": {
+      "publish": {
+        "provider": "generic",
+        "url": "https://github.com/misterlikyy/Homebrew_IDE/releases/download/latest/",
+        "channel": "latest"
+      },
       "target": [
         "AppImage",
         "tar.gz",
@@ -123,6 +130,7 @@
     "@serialport/bindings-cpp@13.0.0": true
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "serialport": "13.0.0",
     "ws": "8.23.1",
     "yjs": "13.6.33"

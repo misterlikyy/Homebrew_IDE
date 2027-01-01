@@ -17,7 +17,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Check the version number
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require a newer version than the published one
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          PUBLISHED_NOTES=$(gh release view latest --json body --jq .body || true)
+          export PUBLISHED_NOTES
+          node scripts/check-version.cjs
+
   build:
+    needs: version
     name: Build ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -46,9 +66,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libgtk-3-0 libnss3 libasound2 libgbm1 libfuse2 xvfb rpm
-      - name: Install unzip for the server updater checks
-        if: runner.os == 'Windows'
-        run: command -v unzip || choco install unzip -y --no-progress
       - name: Install app dependencies
         run: npm ci --no-audit --no-fund
       - name: Check firmware and collaboration behavior
@@ -106,6 +123,7 @@ jobs:
             source/dist/IDE-beta-linux-x64.tar.gz
             source/dist/IDE-beta-linux-amd64.deb
             source/dist/IDE-beta-linux-x86_64.rpm
+            source/dist/latest-linux.yml
             source/dist/IDE-beta-collaboration-server-mint.zip
             source/dist/IDE-beta-collaboration-server-linux.zip
           if-no-files-found: error
@@ -167,7 +185,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in IDE-beta.exe IDE-beta.zip IDE-beta-linux-x86_64.AppImage IDE-beta-linux-x64.tar.gz IDE-beta-linux-amd64.deb IDE-beta-linux-x86_64.rpm IDE-beta-collaboration-server-linux.zip IDE-beta-collaboration-server-mint.zip; do
+          for file in IDE-beta.exe IDE-beta.zip IDE-beta-linux-x86_64.AppImage IDE-beta-linux-x64.tar.gz IDE-beta-linux-amd64.deb IDE-beta-linux-x86_64.rpm IDE-beta-collaboration-server-linux.zip IDE-beta-collaboration-server-mint.zip latest-linux.yml; do
             test -s "release/$file"
           done
           cp downloads/latest/IDE-beta-README.txt release/IDE-beta-README.txt
@@ -181,6 +199,9 @@ jobs:
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest --title "IDE-beta — Windows and Linux" --notes "Uploading…" --prerelease
           fi
+          # Installed apps read latest-linux.yml, so replace it only once the files it describes are up.
+          mv release/latest-linux.yml .
           gh release upload latest release/* --clobber
-          # Apps read the version from these notes, so they change only after every file is in place.
+          gh release upload latest latest-linux.yml --clobber
+          # Windows apps read the version from these notes, so they change last.
           gh release edit latest --title "IDE-beta — Windows and Linux" --notes-file release-notes.md --prerelease

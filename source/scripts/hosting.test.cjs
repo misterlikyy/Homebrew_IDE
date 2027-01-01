@@ -150,7 +150,9 @@ async function updateArchive(f, extra = []) {
   for (const entry of extra) zip.append(entry.content, { name: entry.name });
   await zip.finalize(); await closed; return file;
 }
-test('Server updater replaces packaged files in a spaced path, preserves settings and never removes volumes', async t => {
+// The server runs on Linux only, and GitHub's Windows machines no longer include unzip.
+const linuxOnly = { skip: process.platform === 'win32' };
+test('Server updater replaces packaged files in a spaced path, preserves settings and never removes volumes', linuxOnly, async t => {
   const f = serverHarness(t), archive = process.env.IDE_TEST_SERVER_ARCHIVE ? path.resolve(process.env.IDE_TEST_SERVER_ARCHIVE) : await updateArchive(f);
   fs.writeFileSync(path.join(f.hosting, 'README.md'), 'Previous guide');
   const log = path.join(f.directory, 'docker.log');
@@ -162,7 +164,7 @@ test('Server updater replaces packaged files in a spaced path, preserves setting
   const backups = fs.readdirSync(path.join(f.hosting, '.ide-beta-backups'));
   assert.equal(fs.readFileSync(path.join(f.hosting, '.ide-beta-backups', backups[0], 'README.md'), 'utf8'), 'Previous guide');
 });
-test('Server updater rejects archives that could overwrite the creation key', async t => {
+test('Server updater rejects archives that could overwrite the creation key', linuxOnly, async t => {
   const f = serverHarness(t), archive = await updateArchive(f, [{ name: '.env', content: 'wrong key' }]);
   assert.throws(() => f.run('update-server.sh', ['--archive', f.unix(archive), f.unix(f.hosting)]), error => { assert.match(error.stderr.toString(), /Unsafe archive path/); return true; });
   assert.equal(fs.readFileSync(path.join(f.hosting, '.env'), 'utf8'), f.original);

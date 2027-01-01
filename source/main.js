@@ -6,14 +6,14 @@ const fs = require('fs');
 const os = require('os');
 const { readCommand, validateHex } = require('./firmware.cjs');
 const { lineReader } = require('./cli-output.cjs');
-const updates = require('./updater.cjs');
+const portableUpdate = require('./portable-updater.cjs');
 const { serverUrl } = require('./collaboration/url.cjs');
 const { checkServer, resolveInvitation } = require('./collaboration/connection.cjs');
 const { validateProject: validateSharedProject } = require('./collaboration/model.cjs');
 // Keep existing projects, settings, and downloaded upload tools across the rename.
 const startupCheck = process.argv.includes('--smoke-test');
 // This copy only puts a downloaded update in place. It must not touch the profile of the app it replaces.
-const finishingUpdate = updates.finishing(process.env);
+const finishingUpdate = portableUpdate.finishing(process.env);
 app.setPath('userData', startupCheck || finishingUpdate ? fs.mkdtempSync(path.join(os.tmpdir(), 'ide-startup-')) : path.join(app.getPath('appData'), 'ide-alpha'));
 
 /* ---------- arduino-cli: use the copy this app installed, or the one on the PATH ---------- */
@@ -22,13 +22,13 @@ function cliCmd() {
   const local = path.join(cliDir(), process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli');
   return fs.existsSync(local) ? local : 'arduino-cli';
 }
-const tools = new Set();      // running arduino-cli processes
+let activeRuns = 0;                          // an update must not interrupt a build, upload or tool install
 function run(args, onLine, command = cliCmd(), options = {}) {
+  activeRuns++;
   return new Promise(resolve => {
     let out = '', so = '', p;
-    try { p = spawn(command, args, { windowsHide: true, cwd: options.cwd }); tools.add(p); }
+    try { p = spawn(command, args, { windowsHide: true, cwd: options.cwd }); }
     catch (e) { return resolve({ code: -1, out: '', so: '', missing: true }); }
-    p.on('error', () => tools.delete(p)); p.on('close', () => tools.delete(p));
     p.on('error', e => resolve({ code: -1, out: '', so: '', missing: e.code === 'ENOENT' }));
     const stdout = lineReader(onLine), stderr = lineReader(onLine);
     const addOut = t => { so += t; out += t; }, addErr = t => { out += t; };
@@ -36,7 +36,7 @@ function run(args, onLine, command = cliCmd(), options = {}) {
     const timer = options.timeout ? setTimeout(() => { out += '\nBoard read timed out.'; p.kill(); }, options.timeout) : null;
     p.on('error', () => clearTimeout(timer));
     p.on('close', code => { clearTimeout(timer); addOut(stdout.end()); addErr(stderr.end()); resolve({ code, out, so }); });
-  });
+  }).finally(() => { activeRuns--; });
 }
 /* the window can be closed while a build or download is still running */
 const sendOutput = e => line => { if (!e.sender.isDestroyed()) e.sender.send('cli:output', line); };
@@ -168,7 +168,7 @@ function uploadHint(out) {
 }
 
 /* ---------- interface updates: a newer index.html can be installed without rebuilding the exe ---------- */
-const API_LEVEL = 8;
+const API_LEVEL = 9;
 const uiDir = () => path.join(app.getPath('userData'), 'ui');
 function meta(file, name) {
   try { const t = fs.readFileSync(file, 'utf8').slice(0, 4000), x = t.match(new RegExp('<meta name="' + name + '" content="(\\d+)"')); return x ? +x[1] : 0; } catch { return 0; }
@@ -179,33 +179,6 @@ function uiFile() {
   return bundled;
 }
 const reloadAll = () => wins.forEach(w => w.loadFile(uiFile(), { query: w._query }));
-
-/* ---------- app updates ---------- */
-const updateDir = () => path.join(app.getPath('userData'), 'updates');
-let updater = null, updatedNow = !!process.env[updates.DONE];
-delete process.env[updates.DONE];
-function startUpdates() {
-  if (!app.isPackaged || startupCheck) return;
-  updater = updates.createUpdater({
-    platform: process.platform, env: process.env, version: app.getVersion(), dir: updateDir(), feed: require('./package.json').updateFeed,
-    fetch: (url, options) => net.fetch(url, { cache: 'no-store', ...options }),
-    onState: state => wins.forEach(w => { if (!w.isDestroyed()) w.webContents.send('update:state', state); })
-  });
-  const check = () => updater.check();
-  updates.cleanUp(updateDir()).then(() => { setTimeout(check, 3000); setInterval(check, 4 * 60 * 60 * 1000); });
-}
-ipcMain.handle('update:state', () => {
-  const state = { ...(updater ? updater.state : { status: 'unavailable' }), app: app.getVersion(), updated: updatedNow };
-  updatedNow = false; return state;
-});
-ipcMain.handle('update:check', () => updater ? updater.check() : { status: 'unavailable' });
-ipcMain.handle('update:page', () => shell.openExternal(updates.PAGE));
-ipcMain.handle('update:install', async () => {
-  if (tools.size) return { ok: false, error: 'A build, upload or board task is still running. Try again when it has finished.' };
-  try { await nativeSerial.release(); await updater.install(process.argv.slice(1)); }
-  catch (error) { nativeSerial.released = false; return { ok: false, error: error.message }; }
-  app.quit(); return { ok: true };
-});
 
 /* ---------- windows ---------- */
 const wins = new Map();                       // id -> BrowserWindow. Every window is its own workspace.
@@ -610,17 +583,45 @@ ipcMain.on('edit:cmd', (e, c) => {          // Edit menu: act on the focused tex
   if (f) f();
 });
 
+/* ---------- app updates ---------- */
+let updater = null;
+function setupUpdates() {
+  if (!['linux', 'win32'].includes(process.platform) || !app.isPackaged || startupCheck) return;
+  const { installKind, createEngine, createUpdater } = require('./updater.cjs');
+  const windows = process.platform === 'win32', dir = path.join(app.getPath('userData'), 'updates');
+  const kind = windows ? portableUpdate.installKind(process.env) : installKind();
+  const feed = require('./package.json').updateFeed;      // only set by scripts/check-update.cjs
+  const engine = !windows ? createEngine(kind, feed) : new portableUpdate.PortableUpdater({
+    version: app.getVersion(), dir, feed, quit: () => app.quit(), args: process.argv.slice(1),
+    fetch: (url, options) => net.fetch(url, { cache: 'no-store', ...options })
+  });
+  if (windows) portableUpdate.cleanUp(dir);
+  updater = createUpdater({
+    kind, engine, version: app.getVersion(),
+    isBusy: () => boardOperation || activeRuns > 0,
+    ask: async options => {
+      const win = BrowserWindow.getFocusedWindow() || [...wins.values()][0];
+      const box = { title: 'IDE-beta', noLink: true, ...options };
+      return (await (win ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box))).response;
+    },
+    openPage: url => shell.openExternal(url),
+    log: message => console.error('Update: ' + message)
+  });
+  updater.start();
+}
+ipcMain.handle('app:checkUpdates', () => updater ? updater.check(true) : 'unavailable');
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   if (finishingUpdate) {
     const profile = app.getPath('userData');
     try {
-      await updates.finish({ platform: process.platform, env: process.env,
-        onError: error => dialog.showErrorBox('IDE-beta was not updated', 'The previous version will open again. Close every IDE-beta window before trying once more.\n\n' + error.message) });
+      await portableUpdate.finish({ env: process.env, onError: error => dialog.showErrorBox('IDE-beta was not updated',
+        'The previous version will open again. Close every IDE-beta window before trying once more.\n\n' + error.message) });
     } catch (error) { dialog.showErrorBox('IDE-beta could not be reopened', error.message); }
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
     return app.exit();
   }
-  setupSession(); createWindow(); startUpdates();
+  setupSession(); createWindow(); setupUpdates();
 });
 app.on('window-all-closed', () => app.quit());

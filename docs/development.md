@@ -33,7 +33,9 @@ All six download formats are published together after these checks pass:
 
 Linux builds run on Ubuntu 22.04; distribution installation checks run in CI containers. Other distribution versions and physical Arduino USB operations are outside those checks.
 
-The Linux server ZIP is published alongside the desktop downloads. Download links stay the same across releases. Apps from Beta 19 on find the release through its version, so raise `version` in `source/package.json` for every release. Manual runs on other branches build and check without publishing.
+The Linux server ZIP is published alongside the desktop downloads. Download links stay the same across releases. This workflow does not start a public server.
+
+Installed Linux apps read `latest-linux.yml` from the release to find updates; the Windows app reads the version on the first line of the release notes and the file checksum from GitHub. Manual runs on other branches build and check without publishing. Raise the version before every push that changes the app, or the workflow stops: run `npm version prerelease --no-git-tag-version` inside `source/`.
 
 ## Folder map
 

@@ -1,13 +1,12 @@
 class NativeSerial {
   constructor({ getPorts, emit, loadSerial = () => require('serialport').SerialPort }) {
     this.getPorts = getPorts; this.emit = emit; this.loadSerial = loadSerial;
-    this.connections = new Map(); this.released = false;
+    this.connections = new Map();
   }
   async open(owner, address, baudRate, token) {
     if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token)) throw Error('Invalid serial connection identifier.');
     if (!Number.isInteger(baudRate) || baudRate < 300 || baudRate > 2000000) throw Error('Unsupported baud rate.');
     const ports = await this.getPorts();
-    if (this.released) throw Error('IDE-beta is restarting.');
     if (!ports.some(port => port.address === address)) throw Error('The selected serial device is not available yet.');
     if (this.connections.has(owner)) throw Error('Close the existing serial connection before reopening it.');
     if ([...this.connections.values()].some(record => record.address === address)) throw Error('This Arduino is already connected in another app window.');
@@ -40,11 +39,6 @@ class NativeSerial {
     try { await record.opening; } catch {}
     if (record.port.isOpen) await new Promise((resolve, reject) => record.port.close(error => error ? reject(error) : resolve()));
     if (this.connections.get(owner) === record) this.connections.delete(owner);
-  }
-  /* Lets go of every board and refuses new connections. On Linux a program started while a port is open keeps it locked. */
-  async release() {
-    this.released = true;
-    await Promise.all([...this.connections.keys()].map(owner => this.close(owner)));
   }
   async write(owner, token, bytes) {
     const record = this.connections.get(owner);
