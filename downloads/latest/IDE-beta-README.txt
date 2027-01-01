@@ -48,13 +48,6 @@ Visualization opens in a separate window from the top bar or Window menu. Build 
 
 Boards Manager and Library Manager are in Tools. View > Choose Workspace Tabs changes the chosen tabs later.
 
-The interface has a simpler Explorer, neutral dark colors, consistent spacing, and a quieter status bar. Explorer snippets have been removed.
-
-The top bar combines the app icon, IDE-beta title, and File/Edit menus. Russo One is bundled for offline use, with its license in source/fonts/OFL-RussoOne.txt.
-The unused gap below the top bar has been removed.
-
-Fixed build and upload buttons staying disabled after errors, isolated temporary sketch folders for builds in multiple windows, and validation of incoming pin reports.
-
 Existing projects, settings, and downloaded Arduino tools are reused from the previous app data folder.
 
 Connect your Arduino and upload with Auto pin readings enabled for live pin readings and supported LCD print reporting.

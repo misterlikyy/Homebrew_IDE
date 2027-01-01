@@ -33,12 +33,12 @@ The updater downloads the current server ZIP, backs up the previous packaged fil
 
 ```sh
 curl -fL https://raw.githubusercontent.com/misterlikyy/Homebrew_IDE/main/source/hosting/linux/update-server.sh -o /tmp/ide-beta-update.sh
-bash /tmp/ide-beta-update.sh "$HOME/Desktop/ide server"
+bash /tmp/ide-beta-update.sh "$HOME/my server"
 ```
 
 The target folder must already contain `compose.yaml` and `.env`. This needs `curl`, `unzip`, and your existing Docker installation. Save important work locally before the container rebuild, which briefly disconnects clients. After updating, `bash server.sh status` reports the server version and hardware-sharing support; the app reconnects automatically.
 
-Already inside your existing server folder? Use `bash /tmp/ide-beta-update.sh "$PWD"` as the second command. Do not copy the example Desktop path if your server lives elsewhere. Quotes keep folder names containing spaces intact. The updated menu prints these recovery commands if one of its helpers is missing.
+Already inside your existing server folder? Use `bash /tmp/ide-beta-update.sh "$PWD"` as the second command. Do not copy the example path if your server lives elsewhere. Quotes keep folder names containing spaces intact. The updated menu prints these recovery commands if one of its helpers is missing.
 
 If **Share my Arduino** cannot be enabled, check **Check Arduino sharing support** in the app. An older server can pass `/health` while lacking the hardware-sharing feature. Re-running an old setup script alone does not download newer server code. A disconnected session also disables the control until it reconnects.
 
@@ -112,7 +112,7 @@ If you see **No such file or directory**, open the extracted server folder in yo
 
 ```sh
 # Example only: use your actual extracted folder name.
-cd "$HOME/Desktop/ide server"
+cd "$HOME/my server"
 ls
 ```
 

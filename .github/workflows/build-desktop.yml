@@ -194,7 +194,7 @@ jobs:
           done
           cp downloads/latest/IDE-beta-README.txt release/IDE-beta-README.txt
           VERSION=$(node -p "require('./source/package.json').version")
-          printf 'IDE-beta %s\n\nBuilt from commit %s.\n\nWindows: IDE-beta.exe or IDE-beta.zip.\nUbuntu/Debian x86-64: IDE-beta-linux-amd64.deb.\nFedora x86-64: IDE-beta-linux-x86_64.rpm.\nPortable Linux x86-64: IDE-beta-linux-x86_64.AppImage or IDE-beta-linux-x64.tar.gz.\nLinux collaboration server setup (Ubuntu, Debian, Fedora and Mint): IDE-beta-collaboration-server-linux.zip.\nThe Mint-named ZIP is a compatibility alias of the same package.\nNo public online collaboration server is operated by this project. The default setup is your own local-network server.\n\nBoth platforms are rebuilt and checked automatically when source changes reach main. DEB/RPM installation, startup and removal are checked on Ubuntu 24.04, Debian 13 and Fedora 45.\n\nLinux setup instructions are in the repository README.\n' "$VERSION" "$GITHUB_SHA" > release-notes.md
+          printf 'IDE-beta %s\n\n| System | File |\n| --- | --- |\n| Windows | IDE-beta.zip or IDE-beta.exe |\n| Ubuntu, Debian, Linux Mint | IDE-beta-linux-amd64.deb |\n| Fedora | IDE-beta-linux-x86_64.rpm |\n| Other Linux | IDE-beta-linux-x86_64.AppImage or IDE-beta-linux-x64.tar.gz |\n| Sharing server (Linux) | IDE-beta-collaboration-server-linux.zip |\n\nInstallation help: https://github.com/%s/blob/main/docs/installation.md\n\nBuilt from commit %s.\n' "$VERSION" "$GH_REPO" "$GITHUB_SHA" > release-notes.md
           if gh api "repos/$GH_REPO/git/refs/tags/latest" >/dev/null 2>&1; then
             gh api --method PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
           else
