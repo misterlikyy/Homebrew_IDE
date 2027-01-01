@@ -27,9 +27,13 @@ class Window extends EventEmitter {
     return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject, code }); this.send({ t: 'run', id, code }); });
   }
   async executeJavaScript(code) {
-    const before = windows.size, result = await this.run(code);
+    const before = new Set(windows.values()), result = await this.run(code);
     // Electron knows a new window at once. Here it has to connect first.
-    if (/newWindow\(|popOut\(|openVisualization\(/.test(code)) for (let i = 0; i < 200 && windows.size === before; i++) await new Promise(next => setTimeout(next, 25));
+    if (/newWindow\(|popOut\(|openVisualization\(/.test(code)) {
+      const start = Date.now(), opened = () => [...windows.values()].some(win => !before.has(win));
+      while (!opened() && Date.now() - start < 30000) await new Promise(next => setTimeout(next, 25));
+      if (Date.now() - start > 5000) console.error(`A window took ${Date.now() - start} ms to open: ${opened()}. Open: ${[...windows.keys()]}`);
+    }
     return result;
   }
 }
@@ -49,7 +53,7 @@ server.on('connection', socket => {
       catch (error) { win.send({ t: 'result', id: message.id, error: error.message }); }
     }
   });
-  socket.on('close', () => { if (win && windows.get(win.id) === win) windows.delete(win.id); });
+  socket.on('close', () => { if (win && windows.get(win.id) === win) { windows.delete(win.id); console.error(`Window ${win.id} closed by itself`); } });
 });
 
 Object.assign(app, {

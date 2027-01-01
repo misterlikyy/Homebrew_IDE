@@ -94,7 +94,7 @@ const checks = {
     const good = await app.page(`uno.compile(${sketch('void setup() { Serial.begin(9600); }\nvoid loop() {}')}, 'arduino:avr:uno')`); need(good.ok, 'Build: ' + good.error);
     need(await app.page("lines.some(line => /Sketch uses \\d+ bytes/.test(line))"), 'The size of the sketch is missing');
     const bad = await app.page(`uno.compile(${sketch('void setup() { nope(); }\nvoid loop() {}')})`); need(!bad.ok && /Build failed/.test(bad.error), 'A broken sketch was built');
-    need(await app.page("lines.some(line => /Test\\.ino:1.*nope/.test(line))"), 'The mistake was not reported with its line');
+    need(await app.page("lines.some(line => /uno_bench_sketch\\.ino:1.*nope/.test(line))"), 'The mistake was not reported with its line');
     need((await app.page('uno.listBoards()')).boards.some(board => board.fqbn === 'arduino:avr:uno'), 'Uno is missing from the boards');
     need((await app.page("uno.pkgSearch('core', 'avr')")).items.some(core => core.id === 'arduino:avr' && core.installed && core.latest), 'Boards Manager search');
     need((await app.page("uno.pkgSearch('lib', 'Servo')")).items.some(library => library.name === 'Servo' && library.latest && library.author), 'Library Manager search');

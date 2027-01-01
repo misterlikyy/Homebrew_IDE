@@ -139,8 +139,7 @@ impl App {
             // Ask the page to save first, as a browser would. It closes the window itself.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                // A closing visualization is not reused when it is opened again.
-                if let Some(closing) = app.windows.lock().unwrap().get_mut(&label) { closing.view.clear() }
+                app.stop_reusing(&label);
                 let _ = window.eval("window.__ide ? window.__ide.close() : window.__TAURI_INTERNALS__.invoke('call', { name: 'window:closed', args: [] })");
                 let window = window.clone();
                 std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(2)); let _ = window.destroy(); });
@@ -155,6 +154,8 @@ impl App {
         });
         Ok(id)
     }
+    /// A closing visualization must not be used when it is opened again.
+    fn stop_reusing(&self, window: &str) { if let Some(closing) = self.windows.lock().unwrap().get_mut(window) { closing.view.clear() } }
     fn quit(&self) { self.handle.webview_windows().values().for_each(|window| { let _ = window.close(); }) }
     fn reload_all(&self) { self.handle.webview_windows().values().for_each(|window| { let _ = window.eval("location.reload()"); }) }
 
@@ -259,7 +260,7 @@ impl App {
                 done()
             }
             "window:loaded" => { self.forget_questions(window); self.serial.close(window, None); done() }
-            "window:closed" => { if let Some(window) = self.handle.get_webview_window(window) { let _ = window.destroy(); } done() }
+            "window:closed" => { self.stop_reusing(window); if let Some(window) = self.handle.get_webview_window(window) { let _ = window.destroy(); } done() }
             "answer" => {
                 let waiting = self.questions.lock().unwrap().remove(&(arg(0).as_u64().unwrap_or(0) as usize));
                 if let Some((_, send)) = waiting { let _ = send.send(arg(1).as_u64().unwrap_or(0) as usize); }
