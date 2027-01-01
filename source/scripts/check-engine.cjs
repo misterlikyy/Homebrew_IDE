@@ -80,6 +80,12 @@ const checks = {
     await app.close();
     const again = await rust('windows');
     need(await again.page('project.files[0].text') === '// kept after a restart', 'The project was lost after a restart');
+    // An empty window left behind would keep the app running, so close() below fails.
+    need(await again.page('uno.newWindow()') === 2, 'The window to close from its page did not open');
+    await until(() => again.windows.get(2)?.ready, 'the window to close from its page');
+    again.page('window.close()', 2).catch(() => {}); await until(() => !again.windows.has(2), 'a window closing from its page');
+    need(await again.page("uno.newWindow({ view: 'proj', owner: '1' })") === 3, 'The visualization did not open after a restart');
+    await until(() => again.windows.get(3)?.ready, 'the visualization after a restart');
     await again.close();
   },
 

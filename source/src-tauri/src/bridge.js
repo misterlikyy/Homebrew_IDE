@@ -42,6 +42,8 @@
     event(name, value) { if (name === 'question') question(value); else (name === 'serial' ? serial : output).forEach(fn => fn(value)); },
     close() { try { window.dispatchEvent(new Event('beforeunload')); } finally { call('window:closed'); } }
   };
+  // On Windows the browser's own close() ends only the page and leaves an empty window behind.
+  window.close = () => window.__ide.close();
 
   /* Work saved by the Electron versions, brought over once before the interface starts. */
   const before = "__BEFORE__";

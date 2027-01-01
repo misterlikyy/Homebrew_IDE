@@ -40,5 +40,5 @@ Build from run 53198608629, interface build `2027010202`, empty profile, no Ardu
 - Passed: a new project and an edit are still there after closing and reopening the app.
 - Passed: Set Up Upload Tools installed arduino-cli and Uno support 1.8.8 into an empty folder.
 - Passed: the example sketch builds and shows its size (5654 bytes, 17%).
-- **Failed:** open the Visualization window, then close the main window. The Visualization window stays open, empty and dark, instead of closing too (2 of 2 tries). Its own close button still works. The page calls `window.close()` (`source/index.html`, message `bye`), which ends the page in WebView2 but leaves the app window. **File → Close Window** makes the same call and was not tried.
+- **Failed:** open the Visualization window, then close the main window. The Visualization window stays open, empty and dark, instead of closing too (2 of 2 tries). Its own close button still works. The page calls `window.close()` (`source/index.html`, message `bye`), which ends the page in WebView2 but leaves the app window. **File → Close Window** makes the same call and was not tried. Both now close the whole window, and `check:engine` checks it; look at it again on the PC with the next build.
 - Not tested: everything that needs the Arduino, and a minimised window receiving data.
