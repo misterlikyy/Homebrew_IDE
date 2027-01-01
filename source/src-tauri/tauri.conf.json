@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "IDE-beta",
+  "identifier": "com.unobench.app",
+  "build": { "frontendDist": "ui" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "icon": ["icons/icon.png", "icons/icon.ico"]
+  }
+}

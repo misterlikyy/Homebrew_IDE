@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
     await until(editor, "typeof openWorkspaceSetup === 'function'");
     const projectId = await editor.webContents.executeJavaScript(`
       (async () => {
-        if (!navigator.serial || !window.uno.platform) throw new Error('Serial API or preload bridge missing');
+        if (!(navigator.serial || window.uno.nativeSerial) || !window.uno.platform) throw new Error('Serial API or preload bridge missing');
         if (!$('#workspaceDialog').open || $('#tabProj') || $('#tabExt')) throw new Error('Workspace startup failed');
         const faces = await document.fonts.load('19px "Russo One"');
         if (!faces.length) throw new Error('Bundled font failed to load');

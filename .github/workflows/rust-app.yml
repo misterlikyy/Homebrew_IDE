@@ -1,0 +1,95 @@
+name: Check the Rust app
+
+# Builds and tests only. Nothing is published from here.
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'source/**'
+      - '.github/workflows/rust-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.platform }}, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, linux]
+        part: [tests, packages]
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SCREEN: ${{ matrix.platform == 'linux' && 'xvfb-run -a' || '' }}
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      WEBKIT_DISABLE_DMABUF_RENDERER: 1
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libudev-dev libxdo-dev patchelf rpm xvfb libnss3 libasound2 libgbm1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            source/src-tauri/target
+          key: rust-${{ matrix.platform }}-${{ matrix.part }}-${{ hashFiles('source/src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:collab
+
+      - name: Test the engine
+        if: matrix.part == 'tests'
+        working-directory: source/src-tauri
+        run: cargo test
+      - name: Check every screen and function in the real app
+        if: matrix.part == 'tests'
+        run: |
+          (cd src-tauri && cargo build)
+          $SCREEN npm run check:rust
+
+      - name: Build the downloads
+        if: matrix.part == 'packages'
+        run: npm run dist:rust:${{ matrix.platform == 'linux' && 'linux' || 'win' }}
+      - name: Check that the downloads start
+        if: matrix.part == 'packages'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then ./dist/IDE-beta.exe --smoke-test | tee startup.txt
+          else xvfb-run -a ./dist/IDE-beta-linux-x86_64.AppImage --smoke-test | tee startup.txt; fi
+          grep -q '"startup":true' startup.txt
+      - name: Update from the Electron app
+        if: matrix.part == 'packages'
+        run: $SCREEN node scripts/check-update.cjs electron
+      - name: Update from an older Rust app
+        if: matrix.part == 'packages'
+        run: $SCREEN node scripts/check-update.cjs rust
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'packages'
+        with:
+          name: rust-${{ matrix.platform }}
+          retention-days: 7
+          path: |
+            source/dist/IDE-beta*
+            source/dist/latest-linux.yml

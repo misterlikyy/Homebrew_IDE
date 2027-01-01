@@ -2,7 +2,7 @@ module.exports = async function checkSerial(editor, ipcMain) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const address = process.platform === 'linux' ? '/dev/ttyUSB0' : 'COM5';
   let active = null, scans = 0, opens = 0, closes = 0, uploads = 0;
-  const native = process.platform === 'linux';
+  const native = process.platform === 'linux' || !process.versions.electron;
   const replace = (name, action) => { ipcMain.removeHandler(name); ipcMain.handle(name, action); };
   if (native) {
     replace('serial:native:ports', () => ({ ok: true, ports: ++scans < 3 ? [] : [{ address, vid: 0x1a86, pid: 0x7523, serialNumber: 'test-uno' }] }));

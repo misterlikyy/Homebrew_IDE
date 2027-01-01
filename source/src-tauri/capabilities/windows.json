@@ -1,0 +1,1 @@
+{ "identifier": "windows", "description": "The interface only uses the commands in src/main.rs.", "windows": ["*"], "permissions": [] }

@@ -1,6 +1,6 @@
 {
   "name": "ide-beta",
-  "version": "1.0.0-beta.20",
+  "version": "1.0.0-beta.21",
   "description": "Desktop dashboard for Arduino Uno",
   "main": "main.js",
   "scripts": {
@@ -18,9 +18,13 @@
     "dist:linux": "electron-builder --linux AppImage tar.gz deb rpm --x64",
     "check:ui": "electron scripts/smoke.cjs",
     "check:update": "node scripts/check-update.cjs",
+    "dist:rust:linux": "bash scripts/package-linux.sh",
+    "dist:rust:win": "tauri build --no-bundle && node -e \"fs.mkdirSync(\'dist\',{recursive:true});fs.copyFileSync(\'src-tauri/target/release/ide-beta.exe\',\'dist/IDE-beta.exe\')\"",
+    "check:rust": "node scripts/rust-electron.cjs src-tauri/target/debug/ide-beta",
     "test": "node --test scripts/*.test.cjs"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "electron": "^33.0.0",
     "electron-builder": "^25.0.0",
     "esbuild": "0.25.12",

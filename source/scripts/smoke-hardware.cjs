@@ -2,7 +2,7 @@ const { BrowserWindow } = require('electron');
 module.exports = async function (host, editor, viewer, ipcMain) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function until(win, expression) { for (let i = 0; i < 250; i++) { if (await win.webContents.executeJavaScript(expression)) return; await wait(30); } throw Error('Hardware UI timed out: ' + expression); }
-  const native = process.platform === 'linux', address = native ? '/dev/ttyUSB0' : 'COM5';
+  const native = process.platform === 'linux' || !process.versions.electron, address = native ? '/dev/ttyUSB0' : 'COM5';
   const uploads = [], writes = []; let active = null, finishUpload;
   const replace = (name, fn) => { ipcMain.removeHandler(name); ipcMain.handle(name, fn); };
   const owned = event => { if (event.sender.id !== host.webContents.id) throw Error('A guest touched its local upload or serial backend'); };

@@ -1,0 +1,42 @@
+[package]
+name = "ide-beta"
+version = "1.0.0-beta.21"
+description = "Desktop code editor and dashboard for the Arduino Uno"
+authors = ["misterlikyy"]
+license = "MIT"
+repository = "https://github.com/misterlikyy/Homebrew_IDE"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+arboard = "3"
+open = "5"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
+rusty-leveldb = "4.0.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+serialport = "4.10"
+sha2 = "0.10"
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-dialog = "2"
+tempfile = "3"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+flate2 = "1"
+tar = "0.4"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
