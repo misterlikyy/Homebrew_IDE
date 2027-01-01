@@ -4,7 +4,7 @@
 
 The last check before the Rust app (Beta 21) can be released: a look through the app and a real Arduino Uno test on the owner's computers. Everything else already passes on GitHub.
 
-**jarvis** is the Linux PC with the Arduino. **Bil-Clinternet-pc** is the Windows PC, with no Arduino.
+The Arduino is connected to the Linux PC. The Windows PC has none.
 
 ## Rules
 
@@ -16,7 +16,7 @@ The last check before the Rust app (Beta 21) can be released: a look through the
 
 ## 1. Get the test build
 
-In the shared `claude` folder, get the branch if it is not there yet:
+In the shared folder, get the branch if it is not there yet:
 
 ```bash
 git clone -b claude/tender-bohr-6upqld https://github.com/misterlikyy/Homebrew_IDE.git
@@ -30,7 +30,7 @@ gh run download 53198608629 -R misterlikyy/Homebrew_IDE -n linux-x64 -D beta21
 
 On Windows use `-n windows-x64` and take `IDE-beta.exe` out of `IDE-beta.zip`. Without `gh`, open the run page on GitHub while signed in and download `linux-x64` or `windows-x64` under **Artifacts**.
 
-## 2. Back up the Arduino (jarvis only)
+## 2. Back up the Arduino (Linux PC only)
 
 Find the board with `ls /dev/ttyACM* /dev/ttyUSB*`, then read its program twice and compare. `avrdude` came with the Uno support; find it with `find ~/.arduino15 -name avrdude -type f`. Its `avrdude.conf` is in the `etc` folder beside `bin`. Replace `/dev/ttyACM0` if the board has another name.
 
@@ -40,7 +40,7 @@ avrdude -C <avrdude.conf> -p atmega328p -c arduino -P /dev/ttyACM0 -b 115200 -U 
 cmp uno-before.hex uno-before-2.hex
 ```
 
-Do not continue unless `cmp` prints nothing and the file is not empty. Keep the backup in `~/claude/arduino-backup`. An older backup from the Beta 20 test is already there; do not overwrite it.
+Do not continue unless `cmp` prints nothing and the file is not empty. Keep the backup outside the repository, in a folder of its own. Never overwrite an older backup.
 
 ## 3. Start the test app with an empty profile
 
@@ -70,7 +70,7 @@ Both computers:
 - [ ] **Tools → Set Up Upload Tools** installs arduino-cli and Uno support.
 - [ ] **File → Load Example Sketch**, then **Run → Build**: it builds and shows the sketch size.
 
-jarvis only, with the Arduino:
+Linux PC only, with the Arduino:
 
 - [ ] **Connect Arduino**: the port picker shows the Uno and it connects.
 - [ ] Upload the example sketch: it uploads, then live readings show in the Serial Monitor and the Dashboard.
