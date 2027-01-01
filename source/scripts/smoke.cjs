@@ -238,9 +238,10 @@ app.whenReady().then(async () => {
     await until(editor, 'ideCollaboration.session?.status === "connected"');
     await editor.webContents.executeJavaScript(`
       if (!localStorage.getItem('ide.previous-workspace.' + WS).includes('work during pending creation')) throw Error('Switching to the created session lost the newer workspace backup');
+      window.codeBeforeRotation = $('#collabEditorCode').value;
       ideCollaboration.session.send({ t: 'rotate' });
     `);
-    await until(editor, "!!$('#collabEditorCode').value");
+    await until(editor, "!!$('#collabEditorCode').value && $('#collabEditorCode').value !== codeBeforeRotation");
     const editorCode = await editor.webContents.executeJavaScript("$('#collabEditorCode').value");
     if (!/^IDE2\.[A-Za-z0-9_-]{22}$/.test(editorCode)) throw Error('Guest invitation is not short');
     let copied = '';

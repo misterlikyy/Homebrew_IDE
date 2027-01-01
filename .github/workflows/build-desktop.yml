@@ -46,6 +46,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libgtk-3-0 libnss3 libasound2 libgbm1 libfuse2 xvfb rpm
+      - name: Install unzip for the server updater checks
+        if: runner.os == 'Windows'
+        run: command -v unzip || choco install unzip -y --no-progress
       - name: Install app dependencies
         run: npm ci --no-audit --no-fund
       - name: Check firmware and collaboration behavior
