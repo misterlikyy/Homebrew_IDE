@@ -10,14 +10,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
+where cargo >nul 2>nul
+if errorlevel 1 (
+  echo Rust is not installed. Get it from https://www.rust-lang.org/tools/install, then run this file again.
+  pause
+  exit /b 1
+)
+
 echo Close IDE-beta.exe if it is open before replacing the Desktop copy.
 
 echo Installing the dependencies for this app version...
 call npm ci --no-audit --no-fund
 if errorlevel 1 ( echo The install failed. Check your internet connection. & pause & exit /b 1 )
 
-echo Building the app. This takes a minute or two...
-call npm run dist
+echo Building the app. The first time takes several minutes...
+call npm run dist:win
 if errorlevel 1 (
   echo The build failed. Send me the last lines above.
   pause
@@ -29,7 +36,7 @@ for /f "delims=" %%D in ('powershell -NoProfile -Command "[Environment]::GetFold
 if defined DESK copy /y "dist\IDE-beta.exe" "%DESK%\IDE-beta.exe" >nul
 
 echo.
-echo Done. IDE-beta.exe is a finished app, no install and no Node.js needed to run it.
+echo Done. IDE-beta.exe is a finished app, no install and no Node.js or Rust needed to run it.
 if defined DESK echo A copy is on your Desktop: %DESK%\IDE-beta.exe
 echo Build again after changing the app source.
 pause

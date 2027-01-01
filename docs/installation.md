@@ -4,7 +4,7 @@
 
 ## Windows
 
-Run `IDE-beta.exe`, or extract the ZIP and run the EXE inside.
+Run `IDE-beta.exe`, or extract the ZIP and run the EXE inside. Windows 10 or 11 is required. If Microsoft Edge WebView2 is missing, the app says so and opens its download page; Windows 11 always includes it.
 
 ## Ubuntu / Debian
 
@@ -33,7 +33,7 @@ chmod +x IDE-beta-linux-x86_64.AppImage
 ./IDE-beta-linux-x86_64.AppImage
 ```
 
-If FUSE 2 is unavailable, add `--appimage-extract-and-run` to the launch command. Alternatively, extract the `.tar.gz` archive and run `ide-beta` from the extracted folder. A graphical Linux desktop is required.
+If FUSE 2 is unavailable, add `--appimage-extract-and-run` to the launch command. Alternatively, extract the `.tar.gz` archive and run `ide-beta` from the extracted folder; that one needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Ubuntu/Debian, `webkit2gtk4.1` on Fedora). A graphical Linux desktop is required.
 
 **Linux serial access:** if connection or upload reports permission denied, follow [Arduino's port-access instructions](https://support.arduino.cc/hc/en-us/articles/360016495679-Fix-port-access-on-Linux).
 

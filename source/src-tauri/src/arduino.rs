@@ -194,21 +194,21 @@ impl App {
         if let Some(missing) = self.missing_tools(UNO) { return Ok(missing) }
         let Some(file) = self.save_dialog(window, "Save compiled firmware backup", Path::new("Uno-firmware.hex"), "Intel HEX firmware (not Arduino source)", &["hex"]) else { return Ok(json!({ "ok": false, "cancelled": true })) };
         let Some(port) = self.pick_port(window) else { return Ok(json!({ "ok": false, "cancelled": true, "error": NO_PORT })) };
-        self.firmware_to(window, &file, &port).map_err(|error| if error.starts_with("The ") || error.starts_with("Could") || error.starts_with("Firmware") { error } else { format!("Could not download firmware: {error}") })
+        self.firmware_to(window, &file, &port).map_err(|error| format!("Could not download firmware: {error}"))
     }
     fn firmware_to(&self, window: &str, file: &Path, port: &str) -> Result<Value, String> {
         self.output(window, "Finding the installed Uno firmware reader\u{2026}");
         let properties = self.quiet(&["board", "details", "--fqbn", UNO, "--show-properties=expanded"]);
-        if properties.code != 0 { return Err("Could not read the Uno tool settings. Check your installed Uno board package.".into()) }
+        if properties.code != 0 { return Ok(fail("Could not read the Uno tool settings. Check your installed Uno board package.")) }
         let reader = firmware::read_command(&properties.so, port)?;
-        if !reader.command.exists() || !reader.config.exists() { return Err("The Uno firmware reader is missing. Reinstall Arduino AVR Boards from Tools \u{2192} Boards Manager.".into()) }
+        if !reader.command.exists() || !reader.config.exists() { return Ok(fail("The Uno firmware reader is missing. Reinstall Arduino AVR Boards from Tools \u{2192} Boards Manager.")) }
         let folder = tempfile::Builder::new().prefix("ide-firmware-").tempdir().map_err(|error| error.to_string())?;
         self.output(window, &format!("Reading compiled firmware from {port}. The board will reset; its flash will not be changed."));
         let args: Vec<&str> = reader.args.iter().map(String::as_str).collect();
         let result = self.run_tool(&reader.command, &args, Some(folder.path()), Some(Duration::from_secs(60)), &mut |line| self.output(window, line));
         if result.code != 0 {
-            return Err(if found("(?i)timed out", &result.out) { "The board read timed out. Check the port and Uno bootloader, then try again.".into() }
-                else { format!("Firmware download failed. {}", upload_hint(&result.out).replace("Upload failed.", "Read the messages above.").replace("before uploading", "before downloading firmware")) });
+            return Ok(fail(if found("(?i)timed out", &result.out) { "The board read timed out. Check the port and Uno bootloader, then try again.".into() }
+                else { format!("Firmware download failed. {}", upload_hint(&result.out).replace("Upload failed.", "Read the messages above.").replace("before uploading", "before downloading firmware")) }));
         }
         let text = project::read(&folder.path().join("firmware.hex"))?;
         let bytes = firmware::validate_hex(&text)?;

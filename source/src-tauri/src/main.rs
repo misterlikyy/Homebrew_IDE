@@ -139,6 +139,8 @@ impl App {
             // Ask the page to save first, as a browser would. It closes the window itself.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                // A closing visualization is not reused when it is opened again.
+                if let Some(closing) = app.windows.lock().unwrap().get_mut(&label) { closing.view.clear() }
                 let _ = window.eval("window.__ide ? window.__ide.close() : window.__TAURI_INTERNALS__.invoke('call', { name: 'window:closed', args: [] })");
                 let window = window.clone();
                 std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(2)); let _ = window.destroy(); });

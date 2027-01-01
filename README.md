@@ -212,16 +212,16 @@ For more help: [App and serial setup](docs/installation.md) · [Sharing troubles
 <details>
 <summary><strong>Build the app from source</strong></summary>
 
-Use **Node.js 22 or newer**. Build output goes into `source/dist/`.
+Use **Node.js 22 or newer** and [Rust](https://www.rust-lang.org/tools/install). Build output goes into `source/dist/`.
 
 | Platform | Build command |
 | --- | --- |
 | Windows | Double-click [source/build.bat](source/build.bat) |
 | Linux | Run `sh source/build.sh` from the repository root |
 
-For manual builds, run `npm ci` inside `source/`, then `npm run dist:win` or `npm run dist:linux`. Linux RPM builds need `rpm` on Ubuntu/Debian or `rpm-build` on Fedora.
+For manual builds, run `npm ci` inside `source/`, then `npm run dist:win` or `npm run dist:linux`. Linux needs a few [system libraries](docs/development.md#build-from-source) first.
 
-Run `npm test` for automated tests and `npm run check:ui` for desktop workflow checks. Linux UI checks need a graphical desktop or Xvfb.
+Run `npm test` for automated tests. [All checks](docs/development.md#build-from-source)
 
 App and workflow changes on `main` start the [Windows and Linux release workflow](https://github.com/misterlikyy/Homebrew_IDE/actions/workflows/build-desktop.yml). It builds all desktop formats and the server ZIP, checks packaged startup, and checks DEB/RPM installation, launch and removal on Ubuntu 24.04, Debian 13 and Fedora 45 before publishing.
 

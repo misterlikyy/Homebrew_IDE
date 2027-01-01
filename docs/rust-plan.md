@@ -23,7 +23,7 @@ Replace Electron and the Node.js engine with Rust and [Tauri](https://tauri.app/
 
 ## Steps
 
-- [ ] **1. Checklist.** List every function with how it is checked, and save reference screenshots of every Beta 20 screen in both themes and at a small window size.
+- [ ] **1. [Checklist](rust-checklist.md).** List every function with how it is checked, and save reference screenshots of every Beta 20 screen in both themes and at a small window size.
 - [ ] **2. Early risk checks.** Small experiments for the four risks below, before building on them.
 - [ ] **3. Base app.** Tauri opens the existing interface on Windows and Linux. A small script provides the same `window.uno` functions as `preload.js`, so the interface does not notice the change.
 - [ ] **4. Engine.** Port in this order, each with tests: files and projects; windows; arduino-cli setup, build and boards/libraries; serial; upload; firmware backup; sharing connection checks; interface updates.

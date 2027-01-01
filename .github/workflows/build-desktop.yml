@@ -2,7 +2,6 @@ name: Build and publish Windows and Linux
 
 on:
   push:
-    branches: [main]
     paths:
       - 'source/**'
       - '.github/workflows/**'
@@ -14,7 +13,7 @@ permissions:
 
 concurrency:
   group: desktop-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   version:
@@ -38,18 +37,23 @@ jobs:
 
   build:
     needs: version
-    name: Build ${{ matrix.platform }}
+    name: ${{ matrix.platform }}, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
+        platform: [windows, linux]
+        part: [tests, packages]
         include:
-          - os: windows-latest
-            platform: windows
-            command: dist:win
-          - os: ubuntu-22.04
-            platform: linux
-            command: dist:linux
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SCREEN: ${{ matrix.platform == 'linux' && 'xvfb-run -a' || '' }}
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      WEBKIT_DISABLE_DMABUF_RENDERER: 1
     defaults:
       run:
         working-directory: source
@@ -61,17 +65,38 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: source/package-lock.json
-      - name: Install Linux desktop dependencies
+      - name: Install Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libgtk-3-0 libnss3 libasound2 libgbm1 libfuse2 xvfb rpm
-      - name: Install app dependencies
-        run: npm ci --no-audit --no-fund
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libudev-dev libxdo-dev patchelf rpm xvfb libnss3 libasound2 libgbm1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            source/src-tauri/target
+          key: rust-${{ matrix.platform }}-${{ matrix.part }}-${{ hashFiles('source/src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:collab
+
       - name: Check firmware and collaboration behavior
+        if: matrix.part == 'tests'
         run: npm test
+      - name: Test the engine
+        if: matrix.part == 'tests'
+        working-directory: source/src-tauri
+        run: cargo test
+      - name: Check every screen and function in the real app
+        if: matrix.part == 'tests'
+        run: |
+          (cd src-tauri && cargo build)
+          $SCREEN npm run check:ui
+      - name: Check the engine with the real Arduino tools, and sharing with the Electron app
+        if: matrix.part == 'tests'
+        run: $SCREEN npm run check:engine
+
       - name: Prepare and check the Linux collaboration server
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'packages'
         run: |
           node scripts/package-server.cjs
           COLLAB_CREATE_KEY=ci-configuration-validation-only docker compose -f dist/server-linux/compose.yaml config --quiet
@@ -80,60 +105,33 @@ jobs:
           node scripts/check-server-container.cjs
           (cd dist/server-linux && zip -qr ../IDE-beta-collaboration-server-linux.zip .)
           cp dist/IDE-beta-collaboration-server-linux.zip dist/IDE-beta-collaboration-server-mint.zip
-      - name: Check Windows project and Visualization workflow
-        if: runner.os == 'Windows'
-        run: npm run check:ui
-      - name: Check Linux project and Visualization workflow
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm run check:ui
-      - name: Build downloads
-        run: npm run ${{ matrix.command }} -- --publish never
-      - name: Check packaged Windows startup
-        if: runner.os == 'Windows'
-        run: ./dist/win-unpacked/IDE-beta.exe --smoke-test
-      - name: Check packaged Linux AppImage startup
-        if: runner.os == 'Linux'
+      - name: Build the downloads
+        if: matrix.part == 'packages'
+        run: npm run dist:${{ matrix.platform == 'linux' && 'linux' || 'win' }}
+      - name: Check that the downloads start
+        if: matrix.part == 'packages'
         run: |
-          chmod +x dist/IDE-beta-linux-x86_64.AppImage
-          xvfb-run -a env APPIMAGE_EXTRACT_AND_RUN=1 ./dist/IDE-beta-linux-x86_64.AppImage --smoke-test
-      - name: Check packaged Linux archive startup
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p dist/archive-check
-          tar -xzf dist/IDE-beta-linux-x64.tar.gz -C dist/archive-check
-          APP=$(find dist/archive-check -type f -name ide-beta -print -quit)
-          test -n "$APP"
-          xvfb-run -a "$APP" --smoke-test
-      - name: Check updating an older app to this build
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then export APPIMAGE_EXTRACT_AND_RUN=1; xvfb-run -a npm run check:update
-          else npm run check:update; fi
+          if [ "$RUNNER_OS" = Windows ]; then ./dist/IDE-beta.exe --smoke-test | tee startup.txt
+          else xvfb-run -a ./dist/IDE-beta-linux-x86_64.AppImage --smoke-test | tee startup.txt; fi
+          grep -q '"startup":true' startup.txt
+      - name: Update from the Electron app
+        if: matrix.part == 'packages'
+        run: $SCREEN node scripts/check-update.cjs electron
+      - name: Update from an older Rust app
+        if: matrix.part == 'packages'
+        run: $SCREEN node scripts/check-update.cjs rust
       - name: Create Windows ZIP
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.part == 'packages'
         shell: pwsh
         run: Compress-Archive -LiteralPath dist/IDE-beta.exe,../downloads/latest/IDE-beta-README.txt -DestinationPath dist/IDE-beta.zip -Force
       - uses: actions/upload-artifact@v4
+        if: matrix.part == 'packages'
         with:
           name: ${{ matrix.platform }}-x64
-          path: |
-            source/dist/IDE-beta.exe
-            source/dist/IDE-beta.zip
-            source/dist/IDE-beta-linux-x86_64.AppImage
-            source/dist/IDE-beta-linux-x64.tar.gz
-            source/dist/IDE-beta-linux-amd64.deb
-            source/dist/IDE-beta-linux-x86_64.rpm
-            source/dist/latest-linux.yml
-            source/dist/IDE-beta-collaboration-server-mint.zip
-            source/dist/IDE-beta-collaboration-server-linux.zip
           if-no-files-found: error
-      - name: Upload check diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.platform }}-diagnostics
-          path: source/dist/smoke-error.*
-          if-no-files-found: ignore
+          path: |
+            source/dist/IDE-beta*
+            source/dist/latest-linux.yml
 
   check-installers:
     name: Install and launch on ${{ matrix.distro }}
@@ -158,6 +156,11 @@ jobs:
         with:
           name: linux-x64
           path: packages
+      - name: Download the published version, to update from it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download latest --repo "$GITHUB_REPOSITORY" --dir packages/published --pattern "*.${{ matrix.kind }}"
+      - run: node -p "require('./source/package.json').version" > packages/version.txt
       - name: Check installation, application menu, startup and removal
         run: docker run --rm --shm-size=256m -v "$PWD/packages:/packages:ro" -v "$PWD/source/scripts:/checks:ro" "${{ matrix.image }}" bash /checks/check-linux-package.sh "${{ matrix.kind }}"
       - name: Check server dependency installation for this distribution
@@ -165,7 +168,7 @@ jobs:
 
   publish:
     name: Publish both platforms
-    # A manual run on another branch builds and checks without replacing the public download.
+    # A run on another branch builds and checks without replacing the public download.
     if: github.ref == 'refs/heads/main'
     needs: [build, check-installers]
     runs-on: ubuntu-22.04
