@@ -84,6 +84,11 @@ jobs:
           APP=$(find dist/archive-check -type f -name ide-beta -print -quit)
           test -n "$APP"
           xvfb-run -a "$APP" --smoke-test
+      - name: Check updating an older app to this build
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then export APPIMAGE_EXTRACT_AND_RUN=1; xvfb-run -a npm run check:update
+          else npm run check:update; fi
       - name: Create Windows ZIP
         if: runner.os == 'Windows'
         shell: pwsh
@@ -139,6 +144,8 @@ jobs:
 
   publish:
     name: Publish both platforms
+    # A manual run on another branch builds and checks without replacing the public download.
+    if: github.ref == 'refs/heads/main'
     needs: [build, check-installers]
     runs-on: ubuntu-22.04
     permissions:
@@ -168,9 +175,9 @@ jobs:
           else
             gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" >/dev/null
           fi
-          if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --title "IDE-beta — Windows and Linux" --notes-file release-notes.md --prerelease
-          else
-            gh release create latest --title "IDE-beta — Windows and Linux" --notes-file release-notes.md --prerelease
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest --title "IDE-beta — Windows and Linux" --notes "Uploading…" --prerelease
           fi
           gh release upload latest release/* --clobber
+          # Apps read the version from these notes, so they change only after every file is in place.
+          gh release edit latest --title "IDE-beta — Windows and Linux" --notes-file release-notes.md --prerelease

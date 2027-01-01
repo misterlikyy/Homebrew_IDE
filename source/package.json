@@ -17,6 +17,7 @@
     "dist:win": "electron-builder --win portable --x64",
     "dist:linux": "electron-builder --linux AppImage tar.gz deb rpm --x64",
     "check:ui": "electron scripts/smoke.cjs",
+    "check:update": "node scripts/check-update.cjs",
     "test": "node --test scripts/*.test.cjs"
   },
   "devDependencies": {
@@ -38,6 +39,7 @@
       "collaboration/*.cjs",
       "firmware.cjs",
       "cli-output.cjs",
+      "updater.cjs",
       "icon.png",
       "fonts/**/*",
       "native-serial.cjs",
@@ -49,7 +51,8 @@
       "icon": "icon.ico"
     },
     "portable": {
-      "artifactName": "IDE-beta.exe"
+      "artifactName": "IDE-beta.exe",
+      "unpackDirName": true
     },
     "linux": {
       "target": [
