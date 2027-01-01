@@ -74,7 +74,7 @@ function harness(t, mode = 'ok') {
   const localRequire = createRequire(path.join(root, 'main.js'));
   vm.runInNewContext(fs.readFileSync(path.join(root, 'main.js'), 'utf8'), {
     require: name => name === 'electron' ? electron : name === 'child_process' ? { spawn } : localRequire(name),
-    process: { platform: process.platform, argv: [] }, __dirname: root, setTimeout, clearTimeout, console, Buffer
+    process: { env: {}, platform: process.platform, argv: [] }, __dirname: root, setTimeout, clearTimeout, console, Buffer
   });
   const event = { sender: { isDestroyed: () => false, send: (channel, line) => messages.push(line) } };
   return { read: fqbn => handlers['cli:readFirmware'](event, fqbn), upload: () => handlers['cli:upload'](event, [], 'arduino:avr:uno'),

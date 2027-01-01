@@ -202,7 +202,8 @@ ipcMain.handle('update:check', () => updater ? updater.check() : { status: 'unav
 ipcMain.handle('update:page', () => shell.openExternal(updates.PAGE));
 ipcMain.handle('update:install', async () => {
   if (tools.size) return { ok: false, error: 'A build, upload or board task is still running. Try again when it has finished.' };
-  try { await updater.install(process.argv.slice(1)); } catch (error) { return { ok: false, error: error.message }; }
+  try { await nativeSerial.release(); await updater.install(process.argv.slice(1)); }
+  catch (error) { nativeSerial.released = false; return { ok: false, error: error.message }; }
   app.quit(); return { ok: true };
 });
 
@@ -614,7 +615,7 @@ app.whenReady().then(async () => {
   if (finishingUpdate) {
     const profile = app.getPath('userData');
     try {
-      await updates.finish({ platform: process.platform, env: process.env, args: process.argv.slice(1),
+      await updates.finish({ platform: process.platform, env: process.env,
         onError: error => dialog.showErrorBox('IDE-beta was not updated', 'The previous version will open again. Close every IDE-beta window before trying once more.\n\n' + error.message) });
     } catch (error) { dialog.showErrorBox('IDE-beta could not be reopened', error.message); }
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}

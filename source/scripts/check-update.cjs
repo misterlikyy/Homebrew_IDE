@@ -12,12 +12,15 @@ const root = path.resolve(__dirname, '..'), windows = process.platform === 'win3
 const name = windows ? 'IDE-beta.exe' : 'IDE-beta-linux-x86_64.AppImage';
 const version = require('../package.json').version, oldVersion = '0.0.1-beta.1';
 const newest = path.join(root, 'dist', name), work = fs.mkdtempSync(path.join(os.tmpdir(), 'ide update check '));
-const target = path.join(work, 'My Arduino apps', name), debugPort = 9377;
+const target = path.join(work, 'My Arduino apps', name);
+// Port 0 gives every start its own port. The app writes it to this file in its profile.
+const portFile = path.join(windows ? process.env.APPDATA : path.join(work, 'config'), 'ide-alpha', 'DevToolsActivePort');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 async function evaluate(expression) {
-  const pages = await (await fetch('http://127.0.0.1:' + debugPort + '/json')).json();
+  const debugPort = fs.readFileSync(portFile, 'utf8').split('\n')[0];
+  const pages = await (await fetch('http://127.0.0.1:' + debugPort + '/json', { signal: AbortSignal.timeout(5000), headers: { Connection: 'close' } })).json();
   const page = pages.find(p => p.type === 'page' && p.url.includes('index.html'));
   if (!page) throw new Error('No window yet');
   const socket = new WebSocket(page.webSocketDebuggerUrl);
@@ -53,7 +56,7 @@ async function until(expression, seconds, label) {
       '-c.extraMetadata.version=' + oldVersion, '-c.extraMetadata.updateFeed=' + base, '-c.directories.output=' + path.join(work, 'build'), '-c.compression=store'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
     fs.mkdirSync(path.dirname(target)); fs.copyFileSync(path.join(work, 'build', name), target); fs.chmodSync(target, 0o755);
     console.log('Starting it');
-    spawn(target, ['--remote-debugging-port=' + debugPort, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], { detached: true, stdio: 'ignore', env: { ...process.env, XDG_CONFIG_HOME: path.join(work, 'config') } }).unref();
+    spawn(target, ['--remote-debugging-port=0', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], { detached: true, stdio: 'ignore', env: { ...process.env, XDG_CONFIG_HOME: path.join(work, 'config') } }).unref();
     await until(`typeof updateState === 'object' && updateState.app === '${oldVersion}' && updateState.status === 'ready' && !$('#updateApp').hidden`, 120, 'the update was not downloaded');
     const marker = '// kept across the update ' + process.pid;
     await evaluate(`document.querySelectorAll('dialog[open]').forEach(d => d.close()); project.files[0].text = ${JSON.stringify(marker)}; loadEditor(); saveProject(); $('#updateApp').click(); $('#cfOk').click(); true`);

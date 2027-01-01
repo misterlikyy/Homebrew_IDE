@@ -8,8 +8,10 @@ const path = require('path');
 
 const FEED = 'https://api.github.com/repos/misterlikyy/Homebrew_IDE/releases/tags/latest';
 const PAGE = 'https://github.com/misterlikyy/Homebrew_IDE/releases/tag/latest';
-const FINISH_TARGET = 'IDE_UPDATE_TARGET', FINISH_PID = 'IDE_UPDATE_PID', DONE = 'IDE_UPDATE_DONE';
+const FINISH_TARGET = 'IDE_UPDATE_TARGET', FINISH_PID = 'IDE_UPDATE_PID', FINISH_ARGS = 'IDE_UPDATE_ARGS', DONE = 'IDE_UPDATE_DONE';
 const ASSETS = { win32: 'IDE-beta.exe', linux: 'IDE-beta-linux-x86_64.AppImage' };
+// Without FUSE, every copy of one AppImage shares an unpacked folder. The copy in between must not delete it on exit.
+const KEEP_UNPACKED = { NO_CLEANUP: '1' };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* 1.0.0-beta.9 < 1.0.0-beta.10 < 1.0.0 */
@@ -95,7 +97,8 @@ function createUpdater({ platform, env, version, dir, feed = FEED, fetch, onStat
     /* starts the downloaded app; the caller then closes this one */
     async install(args = []) {
       if (!ready) throw new Error('No update is ready.');
-      await launch(ready, args, { ...env, [FINISH_TARGET]: target, [FINISH_PID]: String(process.pid) });
+      // The user's launch options belong to the reopened app. The copy in between only needs the sandbox setting.
+      await launch(ready, args.filter(arg => arg === '--no-sandbox'), { ...env, [FINISH_TARGET]: target, [FINISH_PID]: String(process.pid), [FINISH_ARGS]: JSON.stringify(args), ...KEEP_UNPACKED });
     }
   };
 }
@@ -128,9 +131,10 @@ async function replaceFile(source, target, { pid = 0, timeout = 60000, pause = 2
 }
 
 const finishing = env => !!env[FINISH_TARGET];
-async function finish({ platform, env, args, onError }) {
-  const target = env[FINISH_TARGET], next = { ...env };
-  delete next[FINISH_TARGET]; delete next[FINISH_PID];
+async function finish({ platform, env, onError }) {
+  const target = env[FINISH_TARGET], next = { ...env }, args = JSON.parse(env[FINISH_ARGS] || '[]');
+  delete next[FINISH_TARGET]; delete next[FINISH_PID]; delete next[FINISH_ARGS];
+  for (const key of Object.keys(KEEP_UNPACKED)) delete next[key];
   try { await replaceFile(appFile(platform, env), target, { pid: Number(env[FINISH_PID]) }); next[DONE] = '1'; }
   catch (error) { onError(error); }
   await launch(target, args, next);

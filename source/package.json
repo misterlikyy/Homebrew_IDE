@@ -29,6 +29,7 @@
     "appId": "com.unobench.app",
     "productName": "IDE-beta",
     "npmRebuild": false,
+    "publish": null,
     "files": [
       "main.js",
       "preload.js",
