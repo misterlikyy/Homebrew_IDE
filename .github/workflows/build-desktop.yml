@@ -51,7 +51,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      SCREEN: ${{ matrix.platform == 'linux' && 'xvfb-run -a' || '' }}
+      # The runner's own desktop services hang without a desktop, so each check gets its own.
+      SCREEN: ${{ matrix.platform == 'linux' && 'xvfb-run -a dbus-run-session --' || '' }}
       APPIMAGE_EXTRACT_AND_RUN: 1
       WEBKIT_DISABLE_DMABUF_RENDERER: 1
     defaults:
@@ -112,7 +113,7 @@ jobs:
         if: matrix.part == 'packages'
         run: |
           if [ "$RUNNER_OS" = Windows ]; then ./dist/IDE-beta.exe --smoke-test | tee startup.txt
-          else xvfb-run -a ./dist/IDE-beta-linux-x86_64.AppImage --smoke-test | tee startup.txt; fi
+          else $SCREEN ./dist/IDE-beta-linux-x86_64.AppImage --smoke-test | tee startup.txt; fi
           grep -q '"startup":true' startup.txt
       - name: Update from the Electron app
         if: matrix.part == 'packages'
