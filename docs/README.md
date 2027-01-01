@@ -9,3 +9,4 @@
 | Work with someone else | [Collaboration](collaboration.md) |
 | Run a collaboration server | [Server setup](../server/README.md) |
 | Build or change the app | [Development](development.md) |
+| Follow the move to Rust | [Rust plan](rust-plan.md) |
