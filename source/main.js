@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, session, net, webContents, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, net, webContents, clipboard, shell } = require('electron');
 const { NativeSerial } = require('./native-serial.cjs');
 const { spawn, execFile } = require('child_process');
 const path = require('path');
@@ -18,7 +18,9 @@ function cliCmd() {
   const local = path.join(cliDir(), process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli');
   return fs.existsSync(local) ? local : 'arduino-cli';
 }
+let activeRuns = 0;                          // an update must not interrupt a build, upload or tool install
 function run(args, onLine, command = cliCmd(), options = {}) {
+  activeRuns++;
   return new Promise(resolve => {
     let out = '', so = '', p;
     try { p = spawn(command, args, { windowsHide: true, cwd: options.cwd }); }
@@ -32,7 +34,7 @@ function run(args, onLine, command = cliCmd(), options = {}) {
     const timer = options.timeout ? setTimeout(() => { out += '\nBoard read timed out.'; p.kill(); }, options.timeout) : null;
     p.on('error', () => clearTimeout(timer));
     p.on('close', code => { clearTimeout(timer); resolve({ code, out, so }); });
-  });
+  }).finally(() => { activeRuns--; });
 }
 function parseJson(s) {
   try { return JSON.parse(s); } catch {}
@@ -162,7 +164,7 @@ function uploadHint(out) {
 }
 
 /* ---------- interface updates: a newer index.html can be installed without rebuilding the exe ---------- */
-const API_LEVEL = 8;
+const API_LEVEL = 9;
 const uiDir = () => path.join(app.getPath('userData'), 'ui');
 function meta(file, name) {
   try { const t = fs.readFileSync(file, 'utf8').slice(0, 4000), x = t.match(new RegExp('<meta name="' + name + '" content="(\\d+)"')); return x ? +x[1] : 0; } catch { return 0; }
@@ -571,5 +573,26 @@ ipcMain.on('edit:cmd', (e, c) => {          // Edit menu: act on the focused tex
   if (f) f();
 });
 
-app.whenReady().then(() => { Menu.setApplicationMenu(null); setupSession(); createWindow(); });
+/* ---------- app updates (Linux) ---------- */
+let updater = null;
+function setupUpdates() {
+  if (process.platform !== 'linux' || !app.isPackaged || startupCheck) return;
+  const { installKind, createEngine, createUpdater } = require('./updater.cjs');
+  const kind = installKind();
+  updater = createUpdater({
+    kind, engine: createEngine(kind), version: app.getVersion(),
+    isBusy: () => boardOperation || activeRuns > 0,
+    ask: async options => {
+      const win = BrowserWindow.getFocusedWindow() || [...wins.values()][0];
+      const box = { title: 'IDE-beta', noLink: true, ...options };
+      return (await (win ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box))).response;
+    },
+    openPage: url => shell.openExternal(url),
+    log: message => console.error('Update: ' + message)
+  });
+  updater.start();
+}
+ipcMain.handle('app:checkUpdates', () => updater ? updater.check(true) : 'unavailable');
+
+app.whenReady().then(() => { Menu.setApplicationMenu(null); setupSession(); createWindow(); setupUpdates(); });
 app.on('window-all-closed', () => app.quit());

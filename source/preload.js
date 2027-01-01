@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('uno', {
   listBoards: () => ipcRenderer.invoke('pkg:boards'),
   writeFile: (path, text) => ipcRenderer.invoke('file:write', path, text),
   edit: c => ipcRenderer.send('edit:cmd', c),
+  checkForUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
   uiInfo: () => ipcRenderer.invoke('ui:info'),
   installUi: () => ipcRenderer.invoke('ui:install'),
   resetUi: () => ipcRenderer.invoke('ui:reset'),

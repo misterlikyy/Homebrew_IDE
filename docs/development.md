@@ -32,7 +32,9 @@ All six download formats are published together after these checks pass:
 
 Linux builds run on Ubuntu 22.04; distribution installation checks run in CI containers. Other distribution versions and physical Arduino USB operations are outside those checks.
 
-The Linux server ZIP is published alongside the desktop downloads. Download links stay the same across releases. This workflow publishes new builds; it does not automatically install updates on your computer or start a public server.
+The Linux server ZIP is published alongside the desktop downloads. Download links stay the same across releases. This workflow does not start a public server.
+
+Installed Linux apps read `latest-linux.yml` from the release to find updates. Raise the version before every push that changes the app, or the workflow stops: run `npm version prerelease --no-git-tag-version` inside `source/`.
 
 ## Folder map
 
